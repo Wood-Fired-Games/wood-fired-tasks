@@ -16,6 +16,7 @@ import type Database from '../../../../db/driver.js';
 import { resetConfig } from '../../../../config/env.js';
 import { signInSessionFor } from '../../../../../tests/helpers/session-cookie.js';
 import { generateToken } from '../../../../services/pat-hash.js';
+import { DEVICE_TOKEN_SCOPES } from '../../../../services/device-flow-store.js';
 
 interface UserRow {
   id: number;
@@ -32,14 +33,18 @@ interface Harness {
   oidcUser: UserRow;
 }
 
-function mintPatViaDb(db: Database.Database, userId: number): { id: number; token: string } {
+function mintPatViaDb(
+  db: Database.Database,
+  userId: number,
+  scopes: readonly string[] = [],
+): { id: number; token: string } {
   const { token, prefix, suffix, hash } = generateToken();
   const info = db
     .prepare(
       `INSERT INTO api_tokens (user_id, name, prefix, suffix, hash, scopes, expires_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(userId, 'active-revoke-test', prefix, suffix, hash, '[]', null);
+    .run(userId, 'active-revoke-test', prefix, suffix, hash, JSON.stringify(scopes), null);
   return { id: Number(info.lastInsertRowid), token };
 }
 
@@ -247,5 +252,108 @@ describe('Phase 30 Plan 30-03 — DELETE /api/v1/me/tokens/active', () => {
     expect(res.statusCode).toBe(403);
     const body = JSON.parse(res.body);
     expect(body.error).toBe('session_required');
+  });
+
+  // WFT #2679 — `tasks login` (device sign-in) issues read+write tokens.
+  // The self-revoke route must accept them; every other token route keeps
+  // its own rule.
+  describe('read+write token (as issued by tasks login)', () => {
+    function inject(
+      method: 'GET' | 'POST' | 'DELETE',
+      url: string,
+      token: string,
+      payload?: Record<string, unknown>,
+    ) {
+      return harness.server.inject({
+        method,
+        url,
+        headers: { authorization: `Bearer ${token}` },
+        ...(payload ? { payload } : {}),
+      });
+    }
+
+    it('9. revokes itself via /active (204), then is refused (401)', async () => {
+      const { id, token } = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+
+      const res = await inject('DELETE', '/api/v1/me/tokens/active', token);
+      expect(res.statusCode).toBe(204);
+
+      const row = harness.db.prepare('SELECT revoked_at FROM api_tokens WHERE id = ?').get(id) as {
+        revoked_at: string | null;
+      };
+      expect(row.revoked_at).not.toBeNull();
+
+      const next = await inject('GET', '/api/v1/me', token);
+      expect(next.statusCode).toBe(401);
+    });
+
+    it('10. a read-only token also revokes itself via /active', async () => {
+      const { token } = mintPatViaDb(harness.db, harness.oidcUser.id, ['read']);
+
+      const res = await inject('DELETE', '/api/v1/me/tokens/active', token);
+      expect(res.statusCode).toBe(204);
+      expect((await inject('GET', '/api/v1/me', token)).statusCode).toBe(401);
+    });
+
+    it("11. revoking itself leaves the caller's other tokens live", async () => {
+      const caller = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+      const other = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+
+      expect((await inject('DELETE', '/api/v1/me/tokens/active', caller.token)).statusCode).toBe(
+        204,
+      );
+      const row = harness.db
+        .prepare('SELECT revoked_at FROM api_tokens WHERE id = ?')
+        .get(other.id) as { revoked_at: string | null };
+      expect(row.revoked_at).toBeNull();
+      expect((await inject('GET', '/api/v1/me', other.token)).statusCode).toBe(200);
+    });
+
+    it('12. cannot revoke another token by id (403), which stays live', async () => {
+      const caller = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+      const other = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+
+      const res = await inject('DELETE', `/api/v1/me/tokens/${other.id}`, caller.token);
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body).error).toBe('session_required');
+
+      const row = harness.db
+        .prepare('SELECT revoked_at FROM api_tokens WHERE id = ?')
+        .get(other.id) as { revoked_at: string | null };
+      expect(row.revoked_at).toBeNull();
+      expect((await inject('GET', '/api/v1/me', other.token)).statusCode).toBe(200);
+    });
+
+    it('13. cannot revoke its own id via /:id either (403)', async () => {
+      const caller = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+
+      const res = await inject('DELETE', `/api/v1/me/tokens/${caller.id}`, caller.token);
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body).error).toBe('session_required');
+    });
+
+    it('14. cannot list tokens (403)', async () => {
+      const caller = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+
+      const res = await inject('GET', '/api/v1/me/tokens', caller.token);
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body).error).toBe('session_required');
+    });
+
+    it('15. cannot create tokens (403), and no row is added', async () => {
+      const caller = mintPatViaDb(harness.db, harness.oidcUser.id, DEVICE_TOKEN_SCOPES);
+      const before = harness.db.prepare('SELECT COUNT(*) AS n FROM api_tokens').get() as {
+        n: number;
+      };
+
+      const res = await inject('POST', '/api/v1/me/tokens', caller.token, { name: 'escalate' });
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body).error).toBe('session_required');
+
+      const after = harness.db.prepare('SELECT COUNT(*) AS n FROM api_tokens').get() as {
+        n: number;
+      };
+      expect(after.n).toBe(before.n);
+    });
   });
 });

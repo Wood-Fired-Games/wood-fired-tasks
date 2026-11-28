@@ -11,6 +11,9 @@ vulnerabilities, supply-chain pinning) are always called out under `Security`.
 
 ## [Unreleased]
 
+### Fixed
+- `tasks logout` now revokes tokens issued by `tasks login`: `DELETE /api/v1/me/tokens/active` lets a token revoke itself whatever its scopes, and logout reports success only when the server confirms (WFT #2679).
+
 ## [2.10.0] - 2026-11-25
 
 ### Upgrade notes

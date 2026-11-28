@@ -1,10 +1,12 @@
 // Phase 28 Plan 28-05 — PAT lifecycle routes under /api/v1/me/tokens.
 //
-// All three routes carry `config: { sessionOnly: true }` so the auth-chain
-// plugin's enforceSessionOnly gate rejects PAT-authed callers with 403
-// `{ error: 'session_required', message: '...' }`. Locked decision:
-// PATs CANNOT mint, list, or revoke PATs — the bootstrap path is the
-// `tasks db mint-token` CLI (Plan 28-07).
+// Mint, list and revoke-by-id carry `config: { sessionOnly: true }` so the
+// auth-chain plugin's enforceSessionOnly gate rejects PAT-authed callers
+// with 403 `{ error: 'session_required', message: '...' }`. Locked
+// decision: PATs CANNOT mint, list, or revoke OTHER PATs — the bootstrap
+// path is the `tasks db mint-token` CLI (Plan 28-07). The one exception is
+// DELETE /active (Phase 30 Plan 30-03, below): a PAT may revoke ITSELF,
+// whatever its scopes (WFT #2679).
 //
 // Response contracts (locked in 28-CONTEXT.md):
 //   POST   /api/v1/me/tokens         — 201 + MintTokenResponse (token field
@@ -569,12 +571,13 @@ const tokensRoutes: FastifyPluginAsyncZod = async (fastify) => {
     '/active',
     {
       // NO `config: { sessionOnly: true }` — explicitly Bearer-accepting.
-      // Security Audit finding M1 (task #1622): token surface → `admin`
-      // tier. A pre-taxonomy PAT (`scopes: '[]'`) is still treated as
-      // full-tier by `grantSatisfiesScope`, so this does not regress the
-      // "PAT can revoke itself" contract for existing tokens minted before
-      // scopes existed.
-      config: { requiredScope: 'admin' },
+      // `read` is the lowest tier, so every token satisfies it: a token can
+      // revoke ITSELF whatever its scopes (WFT #2679 — `tasks login` issues
+      // read+write tokens, which an `admin` gate here refused, so
+      // `tasks logout` could not revoke them). This grants nothing beyond
+      // self-revocation: the handler only ever revokes `request.tokenId`,
+      // and every other /me/tokens route stays session-only.
+      config: { requiredScope: 'read' },
       schema: {
         tags: ['me-tokens'],
         description:
