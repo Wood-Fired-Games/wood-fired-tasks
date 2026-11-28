@@ -137,8 +137,20 @@ describe('POST /api/v1/tasks/:id/claim', () => {
       const body = JSON.parse(repeated.body);
       expect(body.error).toBe('BUSINESS_RULE_VIOLATION');
       expect(body.message).toMatch(/^project_archived/);
-      // The refusal wrote nothing.
-      expect(app.taskService.getTask(task.id)).toEqual(frozen);
+      // The refusal wrote nothing. `claim_remaining_seconds` is not stored:
+      // getTask derives it from Date.now() on every read (task #1003), so two
+      // reads that straddle a second boundary differ by one with nothing
+      // written (WFT #2700). Every stored field must match exactly; the
+      // countdown may only hold or fall, since any write to the task would
+      // bump updated_at and restart the window upwards.
+      const { claim_remaining_seconds: remainingBefore, ...frozenStored } = frozen;
+      const { claim_remaining_seconds: remainingAfter, ...afterStored } = app.taskService.getTask(
+        task.id,
+      );
+      expect(afterStored).toEqual(frozenStored);
+      expect(remainingBefore).toEqual(expect.any(Number));
+      expect(remainingAfter).toEqual(expect.any(Number));
+      expect(remainingAfter).toBeLessThanOrEqual(remainingBefore as number);
 
       // The cached success is still the right answer once the freeze is lifted.
       app.projectService.unarchiveProject(project.id, 'tester');
