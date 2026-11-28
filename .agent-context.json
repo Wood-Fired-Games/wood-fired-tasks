@@ -2,7 +2,7 @@
   "$schema_version": "1",
   "_generated": {
     "by": "scripts/agent-context/generate.ts",
-    "generated_at": "2026-11-25T14:23:38.269Z",
+    "generated_at": "2026-11-28T16:53:36.750Z",
     "do_not_edit": "Regenerate with `npm run agent-context:gen` after changing scripts/agent-context/manifest.ts."
   },
   "project": {
@@ -64,7 +64,7 @@
       "status": "present",
       "approx_token_budget": 7600,
       "actual_lines": 375,
-      "sha256": "61e7f0b835ceb647efd7a3da47e91ce52663410d74595d1367b718b5d6a2cd7b",
+      "sha256": "a1a19562c4fd1d35e8038daa90a06ba8873dad30379288b3e16a0a8174b063ca",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -122,7 +122,7 @@
       "notes": "Advisory budget — currently exceeds the contract target; tighten in a follow-up.",
       "approx_token_budget": 34600,
       "actual_lines": 1727,
-      "sha256": "9f16d7d412506da874def34ca4089f474d381a605a4e3947cbeb89895176599c"
+      "sha256": "1034ea36ed087daa342a25087e5d404bf7204c587c6acfaf36ef6a39d7625e97"
     },
     {
       "path": "docs/MCP.md",
@@ -135,8 +135,8 @@
       "status": "present",
       "notes": "Advisory budget — tighten in a follow-up.",
       "approx_token_budget": 30000,
-      "actual_lines": 1408,
-      "sha256": "abae4e4f0239e68a079077b2b34bf35a4c7d567b7c40d294451dd6d4876cc488"
+      "actual_lines": 1409,
+      "sha256": "34f14d68dedeb9b35585107bdfbb7650590f085c375b3a28c530bb9779c9323c"
     },
     {
       "path": "docs/CLI.md",
@@ -163,8 +163,8 @@
       "status": "present",
       "notes": "Advisory budget — tighten in a follow-up.",
       "approx_token_budget": 32400,
-      "actual_lines": 1593,
-      "sha256": "ef7c920f4f2585c68e2ff079101622f4b52941e6c96f8c0b5d7edc9df92667f5"
+      "actual_lines": 1594,
+      "sha256": "3487efda01d522f51a6a6240887ae4253fa32f17be95636d3cf69d5408c5fcaf"
     },
     {
       "path": "docs/SLACK.md",
@@ -500,8 +500,8 @@
       "status": "present",
       "notes": "Owner line check exempt — policy doc, not agent-facing primary.",
       "approx_token_budget": 7000,
-      "actual_lines": 334,
-      "sha256": "7f4f0fbefd8986d4735fe10df64ed2f293db417c64c328bb51ad3b180e61fe75"
+      "actual_lines": 339,
+      "sha256": "8787ca9c25b01cf25d357a997d1baa34eefba1c9c4874c4a7a0256d0f86c35ad"
     },
     {
       "path": "llms.txt",

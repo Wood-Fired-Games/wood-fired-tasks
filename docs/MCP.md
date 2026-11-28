@@ -351,7 +351,8 @@ The client entry then carries only the command — no `env` block, no token:
 ```
 
 Mint a dedicated PAT (`tasks login` / `tasks db mint-token`) per operator/machine
-for attribution and easy revocation.
+for attribution and easy revocation. A `tasks login` token is `read`/`write`, so it
+cannot run the `admin` tools (deletes, `set_model_defaults`).
 
 ### Local vs remote at a glance
 

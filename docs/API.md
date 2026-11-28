@@ -1632,7 +1632,7 @@ Each event includes a `metadata.source` field:
 
 ### GET /api/v1/audit-events
 
-Read the append-only audit trail (`audit_events`, migrations 018/019). Rows are written by every authenticated, state-changing REST request (GET/HEAD are not recorded; refused attempts such as a `403` are recorded with their status) and by every mutating stdio MCP tool call. Each row carries a SHA-256 hash chain (`prev_hash` → `row_hash`) so retroactive edits or deletions are detectable. See [SECURITY.md → Audit trail](../SECURITY.md#audit-trail).
+Read the append-only audit trail (`audit_events`, migrations 018/019). Rows are written by every authenticated, state-changing REST request (GET/HEAD are not recorded; refused attempts such as a `403` are recorded with their status) and by every mutating stdio MCP tool call, plus device sign-in's token issuance, revocation and denial (`device_sign_in.*`). Each row carries a SHA-256 hash chain (`prev_hash` → `row_hash`) so retroactive edits or deletions are detectable. See [SECURITY.md → Audit trail](../SECURITY.md#audit-trail).
 
 **Requires the `admin` scope.** Refused for project-bound PATs. The surface is read-only — no write verb exists.
 
