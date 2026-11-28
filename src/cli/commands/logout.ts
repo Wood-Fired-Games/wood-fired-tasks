@@ -55,7 +55,7 @@ async function revokeServerSide(server: string, token: string): Promise<RevokeRe
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
     });
-    if (res.status === 204) return { kind: 'revoked' };
+    if (res.ok) return { kind: 'revoked' };
     if (res.status === 401) return { kind: 'already_invalid' };
     // Read a small snippet of the body for diagnostics (capped to avoid
     // dumping arbitrary server payloads into the user's terminal).
@@ -132,7 +132,10 @@ export const logoutCommand = new Command('logout')
           warning: 'token was already invalid',
         });
       } else {
-        process.stderr.write('Logged out (server-side token was already invalid)\n');
+        process.stderr.write(
+          'Local credentials cleared. The server did not revoke the token ' +
+            '(server-side token was already invalid).\n',
+        );
       }
       return;
     }
@@ -172,9 +175,9 @@ export const logoutCommand = new Command('logout')
         });
       } else {
         process.stderr.write(
-          `Local credentials cleared. Server returned ${result.status}` +
-            (result.snippet ? `: ${result.snippet}` : '') +
-            '\n',
+          'Local credentials cleared. The server did not revoke the token ' +
+            `(status ${result.status}${result.snippet ? `: ${result.snippet}` : ''}). ` +
+            `It may still be valid; revoke token id ${token_id} from the web UI.\n`,
         );
       }
       return;

@@ -569,12 +569,13 @@ const tokensRoutes: FastifyPluginAsyncZod = async (fastify) => {
     '/active',
     {
       // NO `config: { sessionOnly: true }` — explicitly Bearer-accepting.
-      // Security Audit finding M1 (task #1622): token surface → `admin`
-      // tier. A pre-taxonomy PAT (`scopes: '[]'`) is still treated as
-      // full-tier by `grantSatisfiesScope`, so this does not regress the
-      // "PAT can revoke itself" contract for existing tokens minted before
-      // scopes existed.
-      config: { requiredScope: 'admin' },
+      // `read` is the lowest tier, so every token satisfies it: a token can
+      // revoke ITSELF whatever its scopes (WFT #2679 — `tasks login` issues
+      // read+write tokens, which an `admin` gate here refused, so
+      // `tasks logout` could not revoke them). This grants nothing beyond
+      // self-revocation: the handler only ever revokes `request.tokenId`,
+      // and every other /me/tokens route stays session-only.
+      config: { requiredScope: 'read' },
       schema: {
         tags: ['me-tokens'],
         description:

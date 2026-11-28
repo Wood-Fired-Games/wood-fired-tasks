@@ -10,14 +10,18 @@
  *
  * Pattern mirrors src/cli/__tests__/login.test.ts.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, rmSync, existsSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import type { FastifyInstance } from 'fastify';
 import { startLogoutWhoamiServer, type LogoutWhoamiServer } from './helpers/logout-server.js';
+import type { App } from '../../index.js';
+import { seedAuth } from '../../api/__tests__/helpers/auth.js';
+import { DEVICE_TOKEN_SCOPES } from '../../services/device-flow-store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -288,6 +292,27 @@ describe('tasks logout (subprocess)', () => {
     expect(existsSync(credPath)).toBe(false);
   });
 
+  it('403: says plainly the server did not revoke the token (WFT #2679)', async () => {
+    server = await startLogoutWhoamiServer({
+      logoutResponse: {
+        status: 403,
+        body: { error: 'insufficient_scope', message: "This endpoint requires the 'admin' scope." },
+      },
+    });
+    const credPath = seedCredentials(tmpDir, {
+      token: TEST_TOKEN,
+      token_id: 17,
+      server: server.baseUrl,
+    });
+
+    const res = await runLogout([], { XDG_CONFIG_HOME: tmpDir });
+    expect(res.exitCode).toBe(0);
+    expect(res.stderr).toContain('The server did not revoke the token');
+    expect(res.stderr).toContain('17'); // token id surfaced for manual revoke
+    expect(res.stderr).not.toMatch(/^Logged out/m);
+    expect(existsSync(credPath)).toBe(false);
+  });
+
   it('PAT value never appears in stdout or stderr (T-30-07-01)', async () => {
     server = await startLogoutWhoamiServer({
       logoutResponse: { status: 204, body: null },
@@ -303,5 +328,81 @@ describe('tasks logout (subprocess)', () => {
     const combined = res.stdout + res.stderr;
     expect(combined).not.toContain('wft_pat_');
     expect(combined).not.toContain(TEST_TOKEN);
+  });
+});
+
+// WFT #2679 — the real server, with a token scoped exactly as `tasks login`
+// (device sign-in) issues it. Logout must revoke it server-side.
+describe('tasks logout against the real server (read+write token)', () => {
+  let realServer: FastifyInstance;
+  let app: App;
+  let baseUrl: string;
+  let tmpDir: string;
+
+  beforeAll(async () => {
+    process.env.LOG_LEVEL = 'fatal';
+    process.env.NODE_ENV = 'test';
+    const { createServer } = await import('../../api/server.js');
+    const result = await createServer({ dbPath: ':memory:' });
+    realServer = result.server;
+    app = result.app;
+    baseUrl = await realServer.listen({ port: 0, host: '127.0.0.1' });
+  }, 30_000);
+
+  afterAll(async () => {
+    await realServer.close();
+    app.dispose();
+  });
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'wft-logout-real-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  async function meStatus(token: string): Promise<number> {
+    const res = await fetch(`${baseUrl}/api/v1/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.status;
+  }
+
+  it('revokes the token on the server and reports success', async () => {
+    const seeded = seedAuth(app.db, { scopes: [...DEVICE_TOKEN_SCOPES] });
+    expect(await meStatus(seeded.token)).toBe(200);
+    const credPath = seedCredentials(tmpDir, {
+      token: seeded.token,
+      token_id: seeded.tokenId,
+      server: baseUrl,
+    });
+
+    const res = await runLogout([], { XDG_CONFIG_HOME: tmpDir });
+    expect(res.exitCode).toBe(0);
+    expect(res.stderr).toMatch(/^Logged out$/m);
+    expect(res.stderr).not.toContain('did not revoke');
+    expect(existsSync(credPath)).toBe(false);
+    expect(await meStatus(seeded.token)).toBe(401);
+  });
+
+  it('--json: revoked=true and the token is refused afterwards', async () => {
+    const seeded = seedAuth(app.db, { scopes: [...DEVICE_TOKEN_SCOPES] });
+    seedCredentials(tmpDir, {
+      token: seeded.token,
+      token_id: seeded.tokenId,
+      server: baseUrl,
+    });
+
+    const res = await runLogout(['--json'], { XDG_CONFIG_HOME: tmpDir });
+    expect(res.exitCode).toBe(0);
+    const lines = res.stdout
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    const envelope = JSON.parse(lines[lines.length - 1]!) as Record<string, unknown>;
+    expect(envelope.revoked).toBe(true);
+    expect(envelope.tokenId).toBe(seeded.tokenId);
+    expect(await meStatus(seeded.token)).toBe(401);
   });
 });
