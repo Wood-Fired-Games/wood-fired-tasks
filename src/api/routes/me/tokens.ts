@@ -1,10 +1,12 @@
 // Phase 28 Plan 28-05 — PAT lifecycle routes under /api/v1/me/tokens.
 //
-// All three routes carry `config: { sessionOnly: true }` so the auth-chain
-// plugin's enforceSessionOnly gate rejects PAT-authed callers with 403
-// `{ error: 'session_required', message: '...' }`. Locked decision:
-// PATs CANNOT mint, list, or revoke PATs — the bootstrap path is the
-// `tasks db mint-token` CLI (Plan 28-07).
+// Mint, list and revoke-by-id carry `config: { sessionOnly: true }` so the
+// auth-chain plugin's enforceSessionOnly gate rejects PAT-authed callers
+// with 403 `{ error: 'session_required', message: '...' }`. Locked
+// decision: PATs CANNOT mint, list, or revoke OTHER PATs — the bootstrap
+// path is the `tasks db mint-token` CLI (Plan 28-07). The one exception is
+// DELETE /active (Phase 30 Plan 30-03, below): a PAT may revoke ITSELF,
+// whatever its scopes (WFT #2679).
 //
 // Response contracts (locked in 28-CONTEXT.md):
 //   POST   /api/v1/me/tokens         — 201 + MintTokenResponse (token field

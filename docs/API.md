@@ -50,7 +50,7 @@ or
 
 ### Scopes and project binding
 
-PAT scopes are **enforced**. Every authenticated route declares a required tier from the closed taxonomy `read < write < admin` (`src/schemas/pat-scope.schema.ts`); a higher tier satisfies a lower one. As a rule, reads require `read`, mutations require `write`, and the token surface (`POST /api/v1/me/tokens`, `DELETE /api/v1/me/tokens/active`) and the audit trail (`GET /api/v1/audit-events`) require `admin`.
+PAT scopes are **enforced**. Every authenticated route declares a required tier from the closed taxonomy `read < write < admin` (`src/schemas/pat-scope.schema.ts`); a higher tier satisfies a lower one. As a rule, reads require `read`, mutations require `write`, and minting a token (`POST /api/v1/me/tokens`) and the audit trail (`GET /api/v1/audit-events`) require `admin`. `DELETE /api/v1/me/tokens/active` requires only `read`, so a token can always revoke itself whatever its scopes; it cannot revoke any other token.
 
 - A PAT whose scopes are empty (or contain no recognised tier — tokens minted before the taxonomy existed) is treated as **full-tier**.
 - Session-cookie (OIDC) requests carry no PAT scope restriction and are unaffected.

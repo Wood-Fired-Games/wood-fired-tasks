@@ -289,6 +289,10 @@ describe('tasks logout (subprocess)', () => {
     const res = await runLogout([], { XDG_CONFIG_HOME: tmpDir }, 12_000);
     expect(res.exitCode).toBe(0);
     expect(res.stderr).toContain('Local credentials cleared');
+    // The request may have reached the server, so the CLI cannot claim the
+    // revoke failed — only that it could not be confirmed.
+    expect(res.stderr).toContain('could not confirm');
+    expect(res.stderr).not.toContain('revoke failed');
     expect(existsSync(credPath)).toBe(false);
   });
 

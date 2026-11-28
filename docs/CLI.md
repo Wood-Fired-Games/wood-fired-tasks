@@ -1112,7 +1112,7 @@ tasks logout
 
 **Output:**
 
-In text mode, prints `Logged out` to stderr on success. Running with no credentials file present is **not** an error — it prints `Not logged in` and exits `0` (idempotent, safe to call in CI teardown). If the server does not confirm the revoke (any non-2xx reply, or a network error) the local file is still cleared and a warning says the token was not revoked; where it may still be valid, the warning names its id to revoke via the web UI. With `--json`, emits a single `{event:"logged_out", ...}` envelope on stdout.
+In text mode, prints `Logged out` to stderr on success. Running with no credentials file present is **not** an error — it prints `Not logged in` and exits `0` (idempotent, safe to call in CI teardown). If the server does not confirm the revoke (any non-2xx reply, or a network error) the local file is still cleared and a warning says the token was not revoked (on a network error, that revocation could not be confirmed); where it may still be valid, the warning names its id to revoke via the web UI. With `--json`, emits a single `{event:"logged_out", ...}` envelope on stdout.
 
 **Exit codes:**
 

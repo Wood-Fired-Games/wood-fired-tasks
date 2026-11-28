@@ -4,9 +4,10 @@
  * Two-step logout, in order:
  *
  *   1. DELETE ${active.server}/api/v1/me/tokens/active with Bearer auth from
- *      the credentials file. The server (src/api/routes/me/tokens.ts:410)
- *      responds 204 on success, 401 if the token is already invalid, and a
- *      handful of other statuses on edge cases.
+ *      the credentials file. The server (the `/active` route in
+ *      src/api/routes/me/tokens.ts) responds 204 on success, 401 if the
+ *      token is already invalid, and a handful of other statuses on edge
+ *      cases. Any 2xx counts as revoked.
  *
  *   2. Whatever the server's verdict, delete the local credentials file
  *      (Plan 30-05's `deleteCredentials`). The local-side intent —
@@ -183,8 +184,9 @@ export const logoutCommand = new Command('logout')
       return;
     }
 
-    // network_error
-    const warning = `server-side revoke failed: ${result.message}`;
+    // network_error — the request may or may not have reached the server,
+    // so the outcome is unknown: say revocation could not be confirmed.
+    const warning = `could not confirm server-side revoke: ${result.message}`;
     if (isJson) {
       emitJsonEvent({
         event: 'logged_out',
@@ -194,9 +196,9 @@ export const logoutCommand = new Command('logout')
       });
     } else {
       process.stderr.write(
-        'Local credentials cleared, but server-side revoke failed. ' +
-          `The token may still be valid. Use the web UI to revoke token ` +
-          `id ${token_id} after re-authenticating.\n`,
+        'Local credentials cleared, but the CLI could not confirm the ' +
+          'server revoked the token. It may still be valid. Use the web UI ' +
+          `to revoke token id ${token_id} after re-authenticating.\n`,
       );
     }
   });
