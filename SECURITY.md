@@ -139,13 +139,15 @@ user credential. (The legacy `X-API-Key` shared-secret strategy was
 
 ### PAT lifecycle
 
-PATs are minted from a logged-in `/me` web session **or** offline via the
+PATs are minted from a logged-in `/me` web session, by device sign-in
+(`tasks login`, scopes `read` and `write`), **or** offline via the
 CLI (`tasks db mint-token --user <id|email|displayName> --name <label>`,
 see [`docs/CLI.md`](docs/CLI.md)). The raw token value is shown **once at
 mint time** — the database only stores a SHA-256 hash, so a lost PAT
 cannot be recovered (only re-minted).
 
-**PATs have no default expiry.** The `api_tokens.expires_at` column is
+**PATs have no default expiry**, except those from `tasks login`, which
+expire after 90 days. The `api_tokens.expires_at` column is
 nullable and is left `NULL` unless you explicitly pass
 `--expires-at <ISO-8601>` at mint time (e.g.
 `tasks db mint-token --user alice@example.com --name ci-runner --expires-at 2027-05-22T00:00:00Z`).
@@ -243,7 +245,10 @@ Separately from the log lines above, state changes are recorded in the
   action (route pattern or `MCP <tool>`), resource, request id, and
   status/auth-method/params metadata — never request bodies or headers.
   A failed audit write never changes the response but is logged at
-  ERROR (`audit.append_failed`).
+  ERROR (`audit.append_failed`). Device sign-in also records token
+  issuance, revocation and denial (`device_sign_in.token_issued`,
+  `.token_revoked`, `.denied`); a sign-in whose issuance cannot be
+  recorded is not completed.
 - **Append-only.** `BEFORE UPDATE`/`BEFORE DELETE` triggers abort any
   modification through the schema.
 - **Tamper-evident.** Each row stores a SHA-256 `row_hash` over its

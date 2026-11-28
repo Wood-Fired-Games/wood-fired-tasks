@@ -485,7 +485,8 @@ The command prints the raw PAT to stdout once. Use it as the
 `Authorization: Bearer …` for `wft_pat_` values). See [`SECURITY.md`](../SECURITY.md)
 → **Authentication Architecture** for the full chain.
 
-[WARNING] **PATs have NO default expiry.** The `api_tokens.expires_at`
+[WARNING] **PATs have NO default expiry** (`tasks login` tokens are the exception:
+`read`/`write`, 90 days). The `api_tokens.expires_at`
 column is nullable (migration `008-identity-tables.ts`) and is written
 `NULL` unless you pass `--expires-at`. A token minted without that flag
 is valid indefinitely until it is explicitly revoked. Set an expiry at
