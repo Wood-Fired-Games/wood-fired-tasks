@@ -11,8 +11,10 @@ vulnerabilities, supply-chain pinning) are always called out under `Security`.
 
 ## [Unreleased]
 
-### Fixed
-- `tasks logout` now revokes tokens issued by `tasks login`: `DELETE /api/v1/me/tokens/active` lets a token revoke itself whatever its scopes, and logout reports success only when the server confirms (WFT #2679).
+## [2.10.1] - 2026-11-28
+
+### Security
+- `tasks logout` revokes the token it signed in with; a token can always revoke itself.
 
 ## [2.10.0] - 2026-11-25
 
@@ -1354,7 +1356,8 @@ and the task/project/dependency/comment/subtask domain model.
 - Task hierarchy (subtasks), dependency service, comments, time estimates
   (phase 06).
 
-[Unreleased]: https://github.com/Wood-Fired-Games/wood-fired-tasks/compare/v2.10.0...HEAD
+[Unreleased]: https://github.com/Wood-Fired-Games/wood-fired-tasks/compare/v2.10.1...HEAD
+[2.10.1]: https://github.com/Wood-Fired-Games/wood-fired-tasks/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/Wood-Fired-Games/wood-fired-tasks/compare/v2.9.0...v2.10.0
 [2.9.0]: https://github.com/Wood-Fired-Games/wood-fired-tasks/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/Wood-Fired-Games/wood-fired-tasks/compare/v2.7.0...v2.8.0

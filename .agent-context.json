@@ -2,7 +2,7 @@
   "$schema_version": "1",
   "_generated": {
     "by": "scripts/agent-context/generate.ts",
-    "generated_at": "2026-11-28T17:16:31.962Z",
+    "generated_at": "2026-11-28T17:37:51.069Z",
     "do_not_edit": "Regenerate with `npm run agent-context:gen` after changing scripts/agent-context/manifest.ts."
   },
   "project": {
@@ -501,7 +501,7 @@
       "notes": "Owner line check exempt — policy doc, not agent-facing primary.",
       "approx_token_budget": 7000,
       "actual_lines": 339,
-      "sha256": "8787ca9c25b01cf25d357a997d1baa34eefba1c9c4874c4a7a0256d0f86c35ad"
+      "sha256": "b659df23cc4b27cf691b6af9b14d77909a278a76cda5cc9ebfab997ba2300bc2"
     },
     {
       "path": "llms.txt",
