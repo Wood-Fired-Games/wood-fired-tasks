@@ -54,18 +54,18 @@ For per-surface change recipes (21 task shapes with files / tests / docs), see [
 
 | Purpose | Command |
 |---|---|
-| Install dependencies | `npm ci` |
+| Install dependencies (fresh clone) | `npx --yes npm@11.21.1 ci` |
 | Build (and typecheck) | `npm run build` |
 | Lint | `npm run lint` |
 | Focused test file | `npx vitest run path/to/file.test.ts` |
 | Focused test by name | `npx vitest run -t "name pattern"` |
-| Full test suite | `npm test` |
+| Full test suite | `npm test` after `npm run build` generates the packaged skills |
 | Local REST API server | `npm run dev` |
 | Local MCP server (stdio) | `npm run mcp:dev` |
 | Remote MCP server (HTTP) | `npm run build && npm run mcp:remote` |
 | Run a migration | `npm run migrate` |
 | Run the CLI in-tree | `npm run cli -- <args>` |
-| Full quality gate | `npm run quality` |
+| Quality gates and agent-context check | `npm run verify` |
 
 `npm run build` is the project's typecheck — there is no separate `tsc --noEmit` script.
 

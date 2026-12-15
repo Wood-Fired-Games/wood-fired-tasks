@@ -684,7 +684,7 @@ for the expiry, rotation, and revocation contract.
 ```bash
 git clone https://github.com/Wood-Fired-Games/wood-fired-tasks.git
 cd wood-fired-tasks
-npm ci   # fresh, lockfile-exact install (the README Quick Start uses this)
+npx --yes npm@11.21.1 ci
 ```
 
 ### 2. Create Environment File

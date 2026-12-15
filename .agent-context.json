@@ -2,7 +2,7 @@
   "$schema_version": "1",
   "_generated": {
     "by": "scripts/agent-context/generate.ts",
-    "generated_at": "2026-11-28T17:37:51.069Z",
+    "generated_at": "2026-12-15T21:10:14.718Z",
     "do_not_edit": "Regenerate with `npm run agent-context:gen` after changing scripts/agent-context/manifest.ts."
   },
   "project": {
@@ -22,7 +22,7 @@
       "status": "present",
       "approx_token_budget": 3000,
       "actual_lines": 144,
-      "sha256": "c705dfd1132fa8514754ec96e6c2fe7cb2eb0d9d8cfc9675fa041509009adbe2",
+      "sha256": "58254381476d8cc72ef0f76adf1ae4bac9168f86f19b74fc677353c41094c430",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -77,8 +77,8 @@
       "owner_role": "Repository maintainers",
       "status": "present",
       "approx_token_budget": 5000,
-      "actual_lines": 207,
-      "sha256": "72386c5e201e77249ccc694a557fdbd06bef0fb26ab82662882e400fee739d03",
+      "actual_lines": 203,
+      "sha256": "9e02784330984fcc1757ab0a5dbf7f45140b1b95978d9bd6d76da9d941d625a2",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -119,7 +119,7 @@
       "authority": "authoritative",
       "owner_role": "API maintainers",
       "status": "present",
-      "notes": "Advisory budget — currently exceeds the contract target; tighten in a follow-up.",
+      "notes": "Enforced line limit; split or trim before exceeding it.",
       "approx_token_budget": 34600,
       "actual_lines": 1727,
       "sha256": "b1ca2d3524e26247e4809531a4d8b78a1350ff7006ec7714df52aede3d024f2f"
@@ -133,7 +133,7 @@
       "authority": "authoritative",
       "owner_role": "MCP maintainers",
       "status": "present",
-      "notes": "Advisory budget — tighten in a follow-up.",
+      "notes": "Enforced line limit; split or trim before exceeding it.",
       "approx_token_budget": 30000,
       "actual_lines": 1409,
       "sha256": "34f14d68dedeb9b35585107bdfbb7650590f085c375b3a28c530bb9779c9323c"
@@ -147,7 +147,7 @@
       "authority": "authoritative",
       "owner_role": "CLI maintainers",
       "status": "present",
-      "notes": "Advisory budget — tighten in a follow-up.",
+      "notes": "Enforced line limit; split or trim before exceeding it.",
       "approx_token_budget": 39000,
       "actual_lines": 1950,
       "sha256": "d8af22fdd320d1040fba004a23784cc67aa6d0b51b28c7d723b462383e891e87"
@@ -161,10 +161,10 @@
       "authority": "authoritative",
       "owner_role": "Repository maintainers",
       "status": "present",
-      "notes": "Advisory budget — tighten in a follow-up.",
+      "notes": "Enforced line limit; split or trim before exceeding it.",
       "approx_token_budget": 32400,
       "actual_lines": 1594,
-      "sha256": "3487efda01d522f51a6a6240887ae4253fa32f17be95636d3cf69d5408c5fcaf"
+      "sha256": "07011519eaed066c46f4a8b921e132e5487b0b06a84551a8862113545a189fed"
     },
     {
       "path": "docs/SLACK.md",
@@ -229,7 +229,7 @@
       "authority": "authoritative",
       "owner_role": "Repository maintainers",
       "status": "present",
-      "notes": "Advisory budget — tighten in a follow-up.",
+      "notes": "Enforced line limit; split or trim before exceeding it.",
       "approx_token_budget": 30000,
       "actual_lines": 877,
       "sha256": "06ba03e5325dc26d1d6658241d41b987506229d44c40065392f5e1879ea267ca"
@@ -472,8 +472,8 @@
       "owner_role": "Repository maintainers",
       "status": "present",
       "approx_token_budget": 12000,
-      "actual_lines": 413,
-      "sha256": "f9d05b39a02a9f52efc98e7dcce783e37c952dc6be096e1f6dccff2071a084bc"
+      "actual_lines": 404,
+      "sha256": "b79a06e6777017f9b0ac963fc7efbf428054b27bc24c0cd65bd2e84e50a4e009"
     },
     {
       "path": "README.md",
@@ -556,6 +556,6 @@
     "approx_token_budget": "Estimated upper bound on tokens at ~80 chars per line and ~4 chars per token; derived from `line_budget`.",
     "role": "Short label for the file kind (e.g. `navigation-hub`, `deep-doc`, `contract`).",
     "when_to_read": "Read-order hint: 'first', 'second', 'on-demand', 'generated-index', or 'reference'.",
-    "notes": "Optional human-facing annotation; e.g. flags advisory budgets that exceed contract targets."
+    "notes": "Optional human-facing annotation; e.g. explains an enforced line limit."
   }
 }

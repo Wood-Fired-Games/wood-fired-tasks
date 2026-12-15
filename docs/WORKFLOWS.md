@@ -14,20 +14,16 @@ root.
 
 ## Quick start
 
-From a fresh clone, the smallest path to a running local API with a green
-test suite:
+From a fresh clone on Node 22.14 or newer:
 
-```
-npm ci
-cp .env.example .env   # configure DATABASE_PATH etc.; mint a PAT for API/CLI auth
-npm run migrate
+```sh
+npx --yes npm@11.21.1 ci
 npm run build
 npm test
-npm run dev
 ```
 
-`npm ci` reproduces the lockfile exactly and matches CI. Use `npm install`
-only when adding or removing dependencies.
+To run the local API afterwards, follow [Development Setup](SETUP.md#development-setup)
+for the environment file, migrations and server startup.
 
 ## Daily-loop recipes
 
