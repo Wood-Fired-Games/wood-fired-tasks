@@ -711,8 +711,7 @@ export function buildManifest(
       role: 'Short label for the file kind (e.g. `navigation-hub`, `deep-doc`, `contract`).',
       when_to_read:
         "Read-order hint: 'first', 'second', 'on-demand', 'generated-index', or 'reference'.",
-      notes:
-        'Optional human-facing annotation; e.g. explains an enforced line limit.',
+      notes: 'Optional human-facing annotation; e.g. explains an enforced line limit.',
     },
   };
 }

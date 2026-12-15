@@ -2,7 +2,7 @@
   "$schema_version": "1",
   "_generated": {
     "by": "scripts/agent-context/generate.ts",
-    "generated_at": "2026-12-15T21:10:14.718Z",
+    "generated_at": "2026-12-15T21:12:31.357Z",
     "do_not_edit": "Regenerate with `npm run agent-context:gen` after changing scripts/agent-context/manifest.ts."
   },
   "project": {
@@ -78,7 +78,7 @@
       "status": "present",
       "approx_token_budget": 5000,
       "actual_lines": 203,
-      "sha256": "9e02784330984fcc1757ab0a5dbf7f45140b1b95978d9bd6d76da9d941d625a2",
+      "sha256": "1e0400c025dd92f1582afcea62fe74788da72fb9ba1f8a7f62822fc9c492d6e6",
       "actual_owner": "Repository maintainers"
     },
     {
