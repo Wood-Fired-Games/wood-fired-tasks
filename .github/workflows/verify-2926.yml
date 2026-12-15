@@ -1,0 +1,24 @@
+name: WFT 2926 clean checkout proof
+on:
+  push:
+    branches: [verify/windows-2926]
+permissions:
+  contents: read
+jobs:
+  contributor:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0c1e96aba14cb8029b9336d2a3fc44c197f885e1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - run: |
+          git rev-parse HEAD
+          if (Test-Path dist) { throw "dist already exists" }
+          node --version
+      - run: npx --yes npm@11.21.1 ci
+      - run: npm run build
+      - run: npm test
