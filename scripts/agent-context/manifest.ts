@@ -231,7 +231,7 @@ export const MANIFEST_SOURCE: readonly ManifestSourceEntry[] = [
     authority: 'authoritative',
     owner_role: 'API maintainers',
     status: 'present',
-    notes: 'Advisory budget — currently exceeds the contract target; tighten in a follow-up.',
+    notes: 'Enforced line limit; split or trim before exceeding it.',
   },
   {
     path: 'docs/MCP.md',
@@ -242,31 +242,19 @@ export const MANIFEST_SOURCE: readonly ManifestSourceEntry[] = [
     authority: 'authoritative',
     owner_role: 'MCP maintainers',
     status: 'present',
-    notes: 'Advisory budget — tighten in a follow-up.',
+    notes: 'Enforced line limit; split or trim before exceeding it.',
   },
   {
     path: 'docs/CLI.md',
     role: 'deep-doc',
     purpose: 'Authoritative CLI reference for the `tasks` binary.',
     when_to_read: 'on-demand',
-    // Bumped 1500 -> 1800 by the v2.0 close (#601). The doc grew to 1692 lines
-    // with the new `statusline` command reference and the Bearer-PAT / device-flow
-    // auth content; 1800 leaves ~100 lines of headroom. Advisory budget —
-    // tighten in a follow-up once the CLI reference is split or trimmed.
-    // #1004 (atomic block-with-dependency) kept the budget at 1800 by
-    // condensing the `tasks update` examples to fit the `--blocked-by` row —
-    // the onboarding-smoke probe (MAX_LINES_PER_PROBE_FILE) hard-caps every
-    // recommended-read doc, so the advisory budget must not exceed it.
-    // 1800 -> 1950 by #1598 (docs/SCM.md discovery pass): added the "Source
-    // Control (SCM) Commands" section documenting `tasks scm <verb>` (verbs,
-    // common flags, envelope shape, exit codes); doc grew to 1848. 1950
-    // leaves ~100 lines of headroom, matching MAX_LINES_PER_PROBE_FILE in
-    // scripts/agent-context/__tests__/onboarding-smoke.test.ts (kept in step).
+    // Keep this enforced limit aligned with MAX_LINES_PER_PROBE_FILE in the onboarding smoke test.
     line_budget: 1950,
     authority: 'authoritative',
     owner_role: 'CLI maintainers',
     status: 'present',
-    notes: 'Advisory budget — tighten in a follow-up.',
+    notes: 'Enforced line limit; split or trim before exceeding it.',
   },
   {
     path: 'docs/SETUP.md',
@@ -280,7 +268,7 @@ export const MANIFEST_SOURCE: readonly ManifestSourceEntry[] = [
     authority: 'authoritative',
     owner_role: 'Repository maintainers',
     status: 'present',
-    notes: 'Advisory budget — tighten in a follow-up.',
+    notes: 'Enforced line limit; split or trim before exceeding it.',
   },
   {
     path: 'docs/SLACK.md',
@@ -338,7 +326,7 @@ export const MANIFEST_SOURCE: readonly ManifestSourceEntry[] = [
     authority: 'authoritative',
     owner_role: 'Repository maintainers',
     status: 'present',
-    notes: 'Advisory budget — tighten in a follow-up.',
+    notes: 'Enforced line limit; split or trim before exceeding it.',
   },
   {
     path: 'docs/verifier-contract.md',
@@ -723,8 +711,7 @@ export function buildManifest(
       role: 'Short label for the file kind (e.g. `navigation-hub`, `deep-doc`, `contract`).',
       when_to_read:
         "Read-order hint: 'first', 'second', 'on-demand', 'generated-index', or 'reference'.",
-      notes:
-        'Optional human-facing annotation; e.g. flags advisory budgets that exceed contract targets.',
+      notes: 'Optional human-facing annotation; e.g. explains an enforced line limit.',
     },
   };
 }

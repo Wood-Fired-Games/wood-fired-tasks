@@ -43,22 +43,23 @@ maintainers privately, and we will work with you on a coordinated patch.
 
 ### Prerequisites
 
-- **Node.js 22+** (LTS recommended). The CI matrix pins to Node 22.
-- **npm** (ships with Node).
-- **git**.
+Use Git and Node.js 22.14 or newer. CI uses Node 22.x and pins npm for lockfile installs.
 
 ### Clone and install
 
-```bash
-git clone https://github.com/<org>/wood-fired-tasks.git
+From a fresh checkout, run the same install, build and test sequence as CI:
+
+```sh
+git clone https://github.com/Wood-Fired-Games/wood-fired-tasks.git
 cd wood-fired-tasks
-npm ci
+npx --yes npm@11.21.1 ci
+npm run build
 npm test
 ```
 
-`npm ci` produces a clean, lockfile-faithful install. `npm test` should
-pass against a freshly-cloned checkout — if it does not, that is itself a
-bug worth reporting.
+The pinned npm honors the native dependency install policy. Building first produces
+the packaged skills in `dist/skills` that the CLI setup tests read. To install the
+published CLI instead, follow the [README](README.md).
 
 ### Where the docs live
 
@@ -148,8 +149,7 @@ Raise them when your change improves coverage materially.
 Before opening a PR, run these locally:
 
 ```bash
-npm run quality               # Composite: build, test, lint,
-                              # lint:deps, depcruise, prod audit
+npm run verify                # Quality gates, then agent-context freshness
 ```
 
 The PR template's **Quality** and **Migration changes** checklists are
@@ -169,14 +169,6 @@ npm run depcruise             # Import boundaries + cycles
 ```
 
 CI runs the same gates on every PR. If any fails, the PR cannot merge.
-
-Note: `format:check` is intentionally **not** a gate today — Biome's
-formatter is disabled in `biome.json` (`formatter.enabled=false`). A
-separate task will enable it and land the one-time reformat sweep, at
-which point `format:check` will be re-added to CI and `npm run quality`.
-Running `npm run format:check` today will deliberately fail with an
-explanatory message so the missing gate cannot masquerade as a green
-check.
 
 ### Dependency audit policy
 
@@ -332,12 +324,11 @@ generator script under `scripts/`. Regenerate with
 `npm run agent-context:gen` (or the appropriate script) and commit the
 artefact alongside the source change in the same PR.
 
-A forthcoming freshness CI check (tracked as a follow-up task) will
-re-run the generator and fail PRs whose committed artefact drifts from
-the regenerated content. Until that lands, contributors are responsible
-for the manual run. `docs/INTERFACES.md` drift is *already* enforced by
-`scripts/agent-context/__tests__/interfaces-counts.test.ts` — other drift
-is not yet automated, so reviewers should spot-check it during review.
+After a context change, run `npm run agent-context:gen` followed by
+`npm run agent-context:check`. Commit the regenerated manifest with its source.
+Format the generated JSON with `npx biome format --write .agent-context.json` before committing.
+CI runs the check and enforces the declared line limits, including CLI and
+INTERFACES. At the limit, trim or split content before adding lines.
 
 ### Vendor-specific adapter review
 
