@@ -696,7 +696,7 @@ tasks dep-list 42 --json
 
 ### tasks topology
 
-Classify a project's task graph as `FLAT`, `DAG`, or `DAG_CYCLIC` and emit an execution advisory. Opens a read-only handle on the configured `DATABASE_PATH` and runs the classifier in-process (no API round-trip).
+Classify a project's task graph as `FLAT`, `DAG`, or `DAG_CYCLIC` and emit an execution advisory. When `API_BASE_URL`, a saved login, or `--token` is present, the command reads the authenticated project topology from the CLI’s configured API server. Without any of these, it classifies the local SQLite graph using a read-only handle on the configured database.
 
 **Example:**
 
@@ -716,7 +716,7 @@ Always emits the bare `TopologyReport` JSON object on stdout (no `{success, data
 
 **Exit codes:**
 
-Returns `0` on every successful classification, **including `DAG_CYCLIC`** (the classifier reporting a hostile topology is not itself a failure). Returns `1` only on argument-parse failures (invalid `--project`) or service-layer exceptions.
+Returns `0` on every successful classification, **including `DAG_CYCLIC`** (the classifier reporting a hostile topology is not itself a failure). Invalid arguments, API or authentication failures, and local database errors exit with code `1`. A failed API request produces no advisory.
 
 ## Source Control (SCM) Commands
 
