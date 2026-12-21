@@ -36,7 +36,16 @@ export interface ProjectArchiveResult {
   changed: boolean;
 }
 
-export interface IProjectRepository {
+/** Connection identity lets services reject unowned outer transactions. */
+export interface IMutationRepository {
+  readonly transactionKey: object;
+  readonly inTransaction: boolean;
+  runInTransaction<T>(work: () => T): T;
+}
+
+export interface IProjectRepository extends IMutationRepository {
+  findTaskHierarchy(projectId: number, limit: number): TaskHierarchyNode[];
+  hasCrossProjectTaskChildren(projectId: number): boolean;
   create(dto: CreateProjectDTO): Project;
   findById(id: number): Project | null;
   /**
@@ -83,9 +92,7 @@ export interface TaskHierarchyNode {
   parent_task_id: number | null;
 }
 
-export interface ITaskRepository {
-  /** Same-connection write transaction; nested callers use SQLite savepoints. */
-  runInTransaction<T>(work: () => T): T;
+export interface ITaskRepository extends IMutationRepository {
   findHierarchyNode(id: number): TaskHierarchyNode | null;
   findHierarchyChildren(parentId: number, limit: number): TaskHierarchyNode[];
   hasChildOutsideProject(parentId: number, projectId: number): boolean;

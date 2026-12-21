@@ -45,6 +45,7 @@ import { validateVerificationEvidence } from './evidence-validation.js';
 import type Database from '../db/driver.js';
 import { config } from '../config/env.js';
 import { validateTaskHierarchy, validateTaskDeletion } from './task-hierarchy.js';
+import { runMutationTransaction } from './mutation-transaction.js';
 
 /**
  * Sanitized message surfaced to clients when the FTS5 search expression
@@ -486,9 +487,12 @@ export class TaskService {
    * Tasks always start with status 'open' regardless of input
    */
   createTask(input: unknown): Task & { tags: string[] } {
-    return eventBus.runInTransaction(() =>
-      this.taskRepo.runInTransaction(() => this.createTaskInTransaction(input)),
-    );
+    return this.runInTransaction(() => this.createTaskInTransaction(input));
+  }
+
+  /** Supported synchronous bulk scope: notifications wait for its outer commit. */
+  runInTransaction<T>(work: () => T): T {
+    return runMutationTransaction(this.taskRepo, work);
   }
 
   private createTaskInTransaction(input: unknown): Task & { tags: string[] } {
@@ -613,6 +617,10 @@ export class TaskService {
     } else {
       task = this.taskRepo.create(createDto, result.data.tags);
     }
+
+    // A newly allocated id can already have dangling legacy children. Check
+    // the resulting graph before commit; a refusal rolls back the insert too.
+    validateTaskHierarchy(this.taskRepo, task.project_id, task.parent_task_id, task.id);
 
     // Guaranteed-task-sizing (design §2/§3, #989): the core guarantee — every
     // new task is immediately routable by `ModelPolicy.byCategory`. A create
@@ -777,11 +785,7 @@ export class TaskService {
     source: 'user' | 'workflow' = 'user',
     callerId?: string | number | null,
   ): Task & { tags: string[] } {
-    return eventBus.runInTransaction(() =>
-      this.taskRepo.runInTransaction(() =>
-        this.updateTaskInTransaction(id, input, source, callerId),
-      ),
-    );
+    return this.runInTransaction(() => this.updateTaskInTransaction(id, input, source, callerId));
   }
 
   private updateTaskInTransaction(
@@ -1090,9 +1094,7 @@ export class TaskService {
    * Delete task
    */
   deleteTask(id: number): void {
-    eventBus.runInTransaction(() =>
-      this.taskRepo.runInTransaction(() => this.deleteTaskInTransaction(id)),
-    );
+    this.runInTransaction(() => this.deleteTaskInTransaction(id));
   }
 
   private deleteTaskInTransaction(id: number): void {

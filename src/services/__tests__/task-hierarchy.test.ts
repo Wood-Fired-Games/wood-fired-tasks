@@ -8,6 +8,7 @@ import { TaskRepository } from '../../repositories/task.repository.js';
 import { DependencyRepository } from '../../repositories/dependency.repository.js';
 import { WsjfHistoryRepository } from '../../repositories/wsjf-history.repository.js';
 import { TaskService } from '../task.service.js';
+import { ProjectService } from '../project.service.js';
 import { DependencyService } from '../dependency.service.js';
 import { BusinessError } from '../errors.js';
 import { MAX_TASK_HIERARCHY_DEPTH, MAX_TASK_DELETE_NODES } from '../task-hierarchy.js';
@@ -18,6 +19,8 @@ describe('task hierarchy invariants (WFT 3034)', () => {
   let tasks: TaskRepository;
   let history: WsjfHistoryRepository;
   let service: TaskService;
+  let projects: ProjectRepository;
+  let projectService: ProjectService;
   let projectId: number;
   let otherProjectId: number;
   const unsubscribe: Array<() => void> = [];
@@ -25,7 +28,8 @@ describe('task hierarchy invariants (WFT 3034)', () => {
   beforeEach(async () => {
     db = initDatabase(':memory:');
     await runMigrations(db);
-    const projects = new ProjectRepository(db);
+    projects = new ProjectRepository(db);
+    projectService = new ProjectService(projects);
     tasks = new TaskRepository(db);
     history = new WsjfHistoryRepository(db);
     const dependencies = new DependencyService(new DependencyRepository(db), tasks, projects);
@@ -50,9 +54,15 @@ describe('task hierarchy invariants (WFT 3034)', () => {
   }
 
   function snapshot() {
-    return ['tasks', 'task_tags', 'task_comments', 'task_dependencies', 'wsjf_score_history'].map(
-      (table) => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(),
-    );
+    return [
+      'projects',
+      'sqlite_sequence',
+      'tasks',
+      'task_tags',
+      'task_comments',
+      'task_dependencies',
+      'wsjf_score_history',
+    ].map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
   }
 
   function captureChanges() {
@@ -62,6 +72,7 @@ describe('task hierarchy invariants (WFT 3034)', () => {
       'task.updated',
       'task.status_changed',
       'task.deleted',
+      'project.deleted',
     ] as const) {
       unsubscribe.push(eventBus.subscribe(name, (event) => received.push(event)));
     }
@@ -213,6 +224,161 @@ describe('task hierarchy invariants (WFT 3034)', () => {
     service.deleteTask(root.id);
     expect(tasks.count()).toBe(0);
     expect(db.pragma('foreign_key_check')).toEqual([]);
+  });
+
+  it.each([100, 101])('validates resulting depth %i through retained descendants', (depth) => {
+    const fixture = createReparentFixture(service, projectId);
+    let destinationId = fixture.destination.id;
+    db.transaction(() => {
+      for (let index = 0; index < depth - 2; index++) {
+        const result = db
+          .prepare(
+            'INSERT INTO tasks (title, project_id, parent_task_id, created_by) VALUES (?, ?, ?, ?)',
+          )
+          .run('Destination ancestor', projectId, destinationId, 'fixture');
+        destinationId = Number(result.lastInsertRowid);
+      }
+    })();
+    const patch = { parent_task_id: destinationId };
+    if (depth === 101) {
+      expectAtomicRefusal(() => service.updateTask(fixture.child.id, patch));
+    } else {
+      expect(service.updateTask(fixture.child.id, patch).parent_task_id).toBe(destinationId);
+      expect(service.getTask(fixture.descendant.id).parent_task_id).toBe(fixture.child.id);
+    }
+  });
+
+  it('checks dangling cross-project children of a newly allocated id before create commits', () => {
+    const legacyChild = create('Legacy dangling child', undefined, otherProjectId);
+    const next = db
+      .prepare("SELECT seq + 1 AS id FROM sqlite_sequence WHERE name = 'tasks'")
+      .get() as { id: number };
+    db.pragma('foreign_keys = OFF');
+    db.prepare('UPDATE tasks SET parent_task_id = ? WHERE id = ?').run(next.id, legacyChild.id);
+    db.pragma('foreign_keys = ON');
+    expectAtomicRefusal(() => create('Rejected allocated parent'));
+    expect(tasks.findById(next.id)).toBeNull();
+  });
+
+  it.each(['create', 'update', 'delete', 'project-delete'] as const)(
+    'fails closed for %s inside an unsupported raw transaction',
+    (operation) => {
+      const fixture = createReparentFixture(service, projectId);
+      const actions = {
+        create: () => create('Unsupported nested create'),
+        update: () => service.updateTask(fixture.child.id, fixture.validPatch),
+        delete: () => service.deleteTask(fixture.oldParent.id),
+        'project-delete': () => projectService.deleteProject(projectId),
+      };
+      expectAtomicRefusal(() => db.transaction(actions[operation])(), 'managed outer transaction');
+    },
+  );
+
+  it('refuses asynchronous bulk callbacks before invoking them', () => {
+    let invoked = false;
+    expectAtomicRefusal(
+      () =>
+        service.runInTransaction(async () => {
+          invoked = true;
+          create('Unsupported asynchronous create');
+        }),
+      'must be synchronous',
+    );
+    expect(invoked).toBe(false);
+  });
+
+  it('rolls back a bulk callback that returns an unsupported thenable', () => {
+    expectAtomicRefusal(
+      () =>
+        service.runInTransaction(() => {
+          create('Rolled back thenable create');
+          return Promise.resolve('unsupported');
+        }),
+      'must be synchronous',
+    );
+  });
+
+  it('buffers bulk create, update and task/project deletion through outer rollback and commit', () => {
+    const fixture = createReparentFixture(service, projectId);
+    const operations = () => {
+      create('Bulk create');
+      service.updateTask(fixture.child.id, fixture.validPatch);
+      service.deleteTask(fixture.oldParent.id);
+      projectService.deleteProject(otherProjectId);
+    };
+    expectAtomicRefusal(
+      () =>
+        service.runInTransaction(() => {
+          operations();
+          throw new Error('Real outer rollback');
+        }),
+      'Real outer rollback',
+    );
+
+    const events = captureChanges();
+    const transactionStates: boolean[] = [];
+    unsubscribe.push(
+      eventBus.subscribe('task.updated', () => transactionStates.push(db.inTransaction)),
+    );
+    service.runInTransaction(() => {
+      operations();
+      expect(events).toEqual([]);
+    });
+    expect(events).toEqual([
+      expect.objectContaining({ eventType: 'task.created' }),
+      expect.objectContaining({ eventType: 'task.updated' }),
+      expect.objectContaining({ eventType: 'task.deleted' }),
+      expect.objectContaining({ eventType: 'project.deleted' }),
+    ]);
+    expect(transactionStates).toEqual([false]);
+    expect(projects.findById(projectId)).not.toBeNull();
+    expect(projects.findById(otherProjectId)).toBeNull();
+  });
+
+  it.each(['foreign-child', 'cycle', 'deep', 'wide'] as const)(
+    'refuses project deletion for a %s hierarchy without affecting either project',
+    (kind) => {
+      const root = create('Project root');
+      const child = create('Project child', root.id);
+      create('Other project task', undefined, otherProjectId);
+      if (kind === 'foreign-child') {
+        db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run(otherProjectId, child.id);
+      } else if (kind === 'cycle') {
+        db.prepare('UPDATE tasks SET parent_task_id = ? WHERE id = ?').run(child.id, root.id);
+      } else {
+        db.transaction(() => {
+          let parentId = child.id;
+          const count = kind === 'deep' ? MAX_TASK_HIERARCHY_DEPTH : MAX_TASK_DELETE_NODES;
+          for (let index = 0; index < count; index++) {
+            const result = db
+              .prepare(
+                'INSERT INTO tasks (title, project_id, parent_task_id, created_by) VALUES (?, ?, ?, ?)',
+              )
+              .run('Legacy project descendant', projectId, parentId, 'fixture');
+            if (kind === 'deep') parentId = Number(result.lastInsertRowid);
+          }
+        })();
+      }
+      expectAtomicRefusal(() => projectService.deleteProject(projectId));
+      expect(projects.findById(projectId)).not.toBeNull();
+      expect(projects.findById(otherProjectId)).not.toBeNull();
+    },
+  );
+
+  it('rolls back project and task cascades on project deletion failure with zero events', () => {
+    createReparentFixture(service, projectId);
+    create('Other project task', undefined, otherProjectId);
+    const remove = projects.delete.bind(projects);
+    vi.spyOn(projects, 'delete').mockImplementation((id) => {
+      remove(id);
+      throw new Error('Injected project delete failure');
+    });
+    expectAtomicRefusal(
+      () => projectService.deleteProject(projectId),
+      'Injected project delete failure',
+    );
+    expect(projects.findById(projectId)).not.toBeNull();
+    expect(projects.findById(otherProjectId)).not.toBeNull();
   });
 
   it.each(['self', 'cycle', 'foreign-descendant', 'deep', 'wide'] as const)(

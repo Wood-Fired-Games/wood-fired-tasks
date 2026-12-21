@@ -518,13 +518,16 @@ dependency edge — a blocked task with no edge is a dead end that
 validation. Update validates against the stored project, retains an omitted
 parent, and clears an explicit `null`. Parents must exist in the same project
 and have an acyclic, terminating ancestor path (at most 100 parent links).
-Valid reparenting preserves children; retained children are checked across all
-list pages. No project-move field is added and unknown-field handling is unchanged.
-Deletion validates the entire cascade before writing, refusing malformed trees,
-descendant depth over 100 or cascades over 10,000 tasks without automatic repair.
-Failed mutations publish no task changes; successful notifications follow commit
-and deletion carries the captured task. Existing security attempt auditing remains
-unchanged. See [REST task updates](API.md#put-apiv1tasksid) for the shared rules.
+Valid reparenting preserves children and validates the deepest retained descendant
+against the same 100-link limit, across all pages; validation visits at most 10,000
+tasks. Create also checks children attached to its allocated id before commit.
+No project-move field is added and unknown-field handling is unchanged. Task and
+project deletion validate their complete cascades before writing, refusing invalid
+or oversized trees without automatic repair. Failed mutations publish no change;
+notifications wait for the managed outer commit and deletion carries captured
+payloads. Internal bulk callers use synchronous `TaskService.runInTransaction`;
+unsupported raw transaction nesting fails closed. Existing security attempt auditing
+is unchanged. See [REST task updates](API.md#put-apiv1tasksid) for the shared rules.
 
 **Auto job-size recompute on minutes change (guaranteed-task-sizing, #991).**
 When an `update_task` changes `estimated_minutes` AND the task's persisted

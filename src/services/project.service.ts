@@ -30,6 +30,8 @@ import {
 import { eventBus } from '../events/event-bus.js';
 import type { Database } from '../db/driver.js';
 import type { IProjectCharterHistoryRepository } from '../repositories/project-charter-history.repository.js';
+import { runMutationTransaction } from './mutation-transaction.js';
+import { MAX_TASK_DELETE_NODES, validateProjectTaskDeletion } from './task-hierarchy.js';
 
 /**
  * Optional collaborators that wire the WSJF 4.2 charter-history snapshot into
@@ -425,20 +427,29 @@ export class ProjectService {
    * Delete a project
    */
   deleteProject(id: number): void {
+    runMutationTransaction(this.projectRepo, () => this.deleteProjectInTransaction(id));
+  }
+
+  private deleteProjectInTransaction(id: number): void {
     // Verify project exists
     const existing = this.projectRepo.findById(id);
     if (!existing) {
       throw new NotFoundError('Project', id);
     }
 
-    // Emit project.deleted event BEFORE deletion so consumers can still query related entities
+    const nodes = this.projectRepo.findTaskHierarchy(id, MAX_TASK_DELETE_NODES + 1);
+    if (this.projectRepo.hasCrossProjectTaskChildren(id)) {
+      throw new BusinessError('Project deletion must not remove tasks from another project');
+    }
+    validateProjectTaskDeletion(nodes);
+    this.projectRepo.delete(id);
+
+    // Captured payload is delivered only after the outer mutation commits.
     eventBus.emit('project.deleted', {
       eventType: 'project.deleted',
       timestamp: new Date().toISOString(),
       data: existing,
       metadata: { source: 'user' },
     });
-
-    this.projectRepo.delete(id);
   }
 }

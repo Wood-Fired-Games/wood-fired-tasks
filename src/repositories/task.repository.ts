@@ -553,6 +553,14 @@ export class TaskRepository implements ITaskRepository {
     return this.db.transaction(work).immediate();
   }
 
+  get transactionKey(): object {
+    return this.db;
+  }
+
+  get inTransaction(): boolean {
+    return this.db.inTransaction;
+  }
+
   findHierarchyNode(id: number): TaskHierarchyNode | null {
     return (
       mapRow<TaskHierarchyNode>(

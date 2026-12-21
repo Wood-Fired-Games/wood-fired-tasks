@@ -406,7 +406,7 @@ curl -X PUT http://localhost:3000/api/v1/projects/1 \
 
 ### DELETE /api/v1/projects/:id
 
-Delete a project.
+Delete a project after transactionally validating its entire task hierarchy. Invalid or oversized trees, including links that would cascade into another project, are refused without data changes or change events. The validation budget is 10,000 tasks and 100 parent links per path; existing records are never repaired. Successful `project.deleted` notifications carry the captured project after outer commit. Security attempt auditing is unchanged.
 
 **Response:** 204 No Content
 
@@ -761,7 +761,7 @@ curl http://localhost:3000/api/v1/tasks/42 \
 
 ### PUT /api/v1/tasks/:id
 
-Update a task. All fields are optional (partial update). Parent links are validated against the stored project, including every retained child beyond list pages: the parent must exist in that project, must not be the task or a descendant, and must have an acyclic, terminating ancestor path of at most 100 links. Omit `parent_task_id` to retain it or pass `null` to clear it; valid reparenting preserves children. Create shares parent-path validation against its requested project. No project-move field is added; existing unknown-field handling and security attempt auditing are unchanged. Invalid hierarchies are refused atomically without task changes or change events.
+Update a task. All fields are optional (partial update). Parent links are validated against the stored project, including every retained child beyond list pages: the parent must exist in that project, must not be the task or a descendant, and must have an acyclic, terminating ancestor path of at most 100 links. Omit `parent_task_id` to retain it or pass `null` to clear it; valid reparenting preserves children. Create shares parent-path validation against its requested project and checks retained children of the allocated id before commit. Reparenting validates the deepest retained descendant against the same 100-link limit; validation visits at most 10,000 tasks. No project-move field is added; existing unknown-field handling and security attempt auditing are unchanged. Invalid hierarchies are refused atomically without task changes or change events.
 
 [IMPORTANT] Status transitions are validated. See the status transitions table in README.md for allowed transitions.
 
@@ -821,7 +821,7 @@ curl -X PUT http://localhost:3000/api/v1/tasks/42 \
 
 ### DELETE /api/v1/tasks/:id
 
-Delete a task after validating its complete descendant cascade. Valid trees retain existing cascade behavior. Malformed trees (including cycles and cross-project links), ancestor paths over 100 links, descendant depth over 100, or cascades exceeding 10,000 tasks are refused atomically without repairing or detaching records. Successful change notifications follow commit; `task.deleted` carries the captured task row. Refusals and failed writes publish no change; security attempt auditing is unchanged.
+Delete a task after validating its complete descendant cascade. Valid trees retain existing cascade behavior. Malformed trees (including cycles and cross-project links), ancestor paths over 100 links, descendant depth over 100, or cascades exceeding 10,000 tasks are refused atomically without repairing or detaching records. Successful change notifications follow the managed outer commit; `task.deleted` carries the captured task row. Refusals and failed writes publish no change; security attempt auditing is unchanged.
 
 **Response:** 204 No Content
 
