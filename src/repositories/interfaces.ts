@@ -76,7 +76,19 @@ export interface CompletionRangeFilters {
   assignee?: string;
 }
 
+/** Minimal, unpaginated facts used to validate task hierarchy mutations. */
+export interface TaskHierarchyNode {
+  id: number;
+  project_id: number;
+  parent_task_id: number | null;
+}
+
 export interface ITaskRepository {
+  /** Same-connection write transaction; nested callers use SQLite savepoints. */
+  runInTransaction<T>(work: () => T): T;
+  findHierarchyNode(id: number): TaskHierarchyNode | null;
+  findHierarchyChildren(parentId: number, limit: number): TaskHierarchyNode[];
+  hasChildOutsideProject(parentId: number, projectId: number): boolean;
   create(dto: CreateTaskDTO, tags?: string[]): Task & { tags: string[] };
   findById(id: number): (Task & { tags: string[] }) | null;
   findAll(pagination?: PaginationOptions): Array<Task & { tags: string[] }>;

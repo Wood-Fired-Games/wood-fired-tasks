@@ -76,13 +76,16 @@ REST API. Remote MCP (`src/mcp/remote/`) is the same pattern. Local MCP
 ### Task create / update / delete
 
 1. Surface validates input with `CreateTaskSchema` / `UpdateTaskSchema`.
-2. `TaskService.createTask` forces `status='open'`; checks project and parent
-   exist (and parent is in the same project).
-3. `TaskRepository` writes inside a SQLite transaction; FTS5 triggers keep
-   `tasks_fts` in sync.
-4. Service emits `task.created`, `task.updated`, or `task.deleted` on
-   `eventBus`. `task.deleted` is emitted BEFORE the row is removed so
-   subscribers can still read related rows.
+2. `TaskService` validates resulting parent links against the stored project,
+   including retained children, in the same transaction as create/update writes;
+   create forces `status='open'`. No project-move operation is exposed.
+3. `TaskRepository.runInTransaction` uses the shared connection (nested calls
+   use savepoints); task, tag, dependency and WSJF writes roll back together.
+   FTS5 triggers keep `tasks_fts` in sync. Traversal limits and legacy-tree
+   refusal behavior are documented in [API task updates](API.md#put-apiv1tasksid).
+4. `eventBus` buffers task change notifications until commit, discarding them
+   on rollback. Deletion validates the complete descendant cascade first;
+   `task.deleted` carries the captured task after successful deletion.
 5. If `status` changed, `TaskService.updateTask` also emits
    `task.status_changed` with `{ from, to, source }` in `metadata`. The
    `WorkflowEngine` may cascade further updates (see below).

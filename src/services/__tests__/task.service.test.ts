@@ -1345,7 +1345,7 @@ describe('TaskService', () => {
       emitSpy.mockRestore();
     });
 
-    it('deleteTask emits task.deleted event BEFORE deletion', () => {
+    it('deleteTask emits task.deleted with the captured task after successful deletion', () => {
       const task = taskService.createTask({
         title: 'To Delete',
         project_id: testProjectId,
