@@ -75,9 +75,9 @@ jobs:
         # than via a catch-all exclude. The partition test enforces both rules.
         shard:
           - id: 0
-            name: cli # CATCH-ALL; setup.ts split to shard 25 (256 min before split)
+            name: cli # CATCH-ALL; dedicated commands run in shards 25 and 26
             globs: 'src/cli/**/*.ts'
-            globsExclude: '!src/cli/commands/setup.ts'
+            globsExclude: '!src/cli/commands/setup.ts !src/cli/commands/docs.ts !src/cli/commands/list.ts !src/cli/commands/db-mint-token.ts !src/cli/commands/service.ts'
           - id: 1
             name: api-routes-auth # ~633 mutants, ~152 min
             globs: 'src/api/routes/auth/**/*.ts'
@@ -159,6 +159,9 @@ jobs:
           - id: 25
             name: cli-setup # split from cli: ~1070 mutants
             globs: 'src/cli/commands/setup.ts'
+          - id: 26
+            name: cli-static-commands # 134 of shard 0's 269 costly static mutants
+            globs: 'src/cli/commands/docs.ts src/cli/commands/list.ts src/cli/commands/db-mint-token.ts src/cli/commands/service.ts'
     name: shard-${{ matrix.shard.id }}-${{ matrix.shard.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -260,7 +263,7 @@ jobs:
           set -euo pipefail
           mkdir -p reports/mutation
           npx tsx scripts/aggregate-mutation-reports.ts \
-            --threshold 50 --expected-reports 26 \
+            --threshold 50 --expected-reports 27 \
             --output reports/mutation/aggregate.json \
             shard-reports/*/mutation.json | tee reports/mutation/aggregate-summary.txt
       - name: Append summary to GitHub job summary

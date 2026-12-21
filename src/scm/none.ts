@@ -108,17 +108,17 @@ interface NoneManifest {
 // ---------------------------------------------------------------------------
 
 /**
- * Match `relPath` (repo-relative, forward-slash) against one gitignore-style
+ * Compile a matcher for repo-relative, forward-slash paths from one gitignore-style
  * `pattern`. Supports the shapes the default list uses:
  *   - trailing-slash dir patterns (`node_modules/`) → match the dir and any
  *     descendant, at any depth when the pattern has no internal slash;
  *   - basename globs (`*.log`) → `*` matches within a path segment;
  *   - anchored patterns (containing an internal slash) → matched from root.
  */
-function matchesIgnoreGlob(relPath: string, pattern: string): boolean {
+function compileIgnoreGlob(pattern: string): (relPath: string) => boolean {
   let pat = pattern.trim();
   if (pat === '') {
-    return false;
+    return () => false;
   }
   const dirOnly = pat.endsWith('/');
   if (dirOnly) {
@@ -146,27 +146,26 @@ function matchesIgnoreGlob(relPath: string, pattern: string): boolean {
   if (anchored) {
     const body = pat.split('/').map(segToRegex).join('/');
     const re = new RegExp(`^${body}(?:/.*)?$`);
-    return re.test(relPath);
+    return (relPath) => re.test(relPath);
   }
 
   // Non-anchored: match the pattern against a path segment (gitignore
   // semantics — a bare name matches at any depth).
   const segRe = new RegExp(`^${segToRegex(pat)}$`);
-  const parts = relPath.split('/');
   if (dirOnly) {
     // Directory pattern: an ANCESTOR segment matching means the file is inside
     // the ignored dir. (Every part except the last is an ancestor dir.)
-    return parts.slice(0, -1).some((p) => segRe.test(p));
+    return (relPath) => relPath.split('/').slice(0, -1).some((p) => segRe.test(p));
   }
-  return parts.some((p) => segRe.test(p));
+  return (relPath) => relPath.split('/').some((p) => segRe.test(p));
 }
 
 /** True when `relPath` is covered by any configured ignore glob or the built-in `.git/` skip. */
-function isIgnored(relPath: string, ignore: readonly string[]): boolean {
+function isIgnored(relPath: string, ignore: readonly ((relPath: string) => boolean)[]): boolean {
   if (relPath === '.git' || relPath.startsWith('.git/')) {
     return true;
   }
-  return ignore.some((pattern) => matchesIgnoreGlob(relPath, pattern));
+  return ignore.some((matches) => matches(relPath));
 }
 
 // ---------------------------------------------------------------------------
@@ -220,13 +219,14 @@ async function buildEntries(
   fastPathCutoffMs = Number.POSITIVE_INFINITY,
 ): Promise<NoneManifestEntry[]> {
   const entries: NoneManifestEntry[] = [];
+  const ignoreMatchers = ignore.map(compileIgnoreGlob);
 
   async function walk(dirAbs: string): Promise<void> {
     const dirents = await readdir(dirAbs, { withFileTypes: true });
     for (const dirent of dirents) {
       const abs = join(dirAbs, dirent.name);
       const rel = toPosixRel(root, abs);
-      if (rel === '' || isExcluded(rel) || isIgnored(rel, ignore)) {
+      if (rel === '' || isExcluded(rel) || isIgnored(rel, ignoreMatchers)) {
         continue;
       }
 
