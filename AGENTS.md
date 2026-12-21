@@ -4,7 +4,7 @@ Owner: Repository maintainers
 
 First-read navigation hub for any AI coding agent working on `wood-fired-tasks`. Vendor-neutral. Points at deeper docs; does not duplicate them. The full contract is in [docs/AGENT_CONTEXT.md](docs/AGENT_CONTEXT.md).
 
-**Current work:** Pluggable Source Control (SCM) — active design spec: [docs/superpowers/specs/2026-07-16-pluggable-scm-design.md](docs/superpowers/specs/2026-07-16-pluggable-scm-design.md).
+**Pluggable Source Control (SCM):** see [docs/SCM.md](docs/SCM.md) for supported backends and compatibility.
 
 ## What is wood-fired-tasks
 
@@ -103,7 +103,7 @@ Running any of the above against an untrusted checkout executes repo-authored co
 | [docs/CLI.md](docs/CLI.md) | CLI reference |
 | [docs/SETUP.md](docs/SETUP.md) | Local setup, env, install |
 | [docs/SLACK.md](docs/SLACK.md) | Slack integration reference |
-| [docs/SCM.md](docs/SCM.md) | Pluggable source control (git/perforce/none) — `.tasks/scm.json` config, `tasks scm` verbs, backends |
+| [docs/SCM.md](docs/SCM.md) | Pluggable source control (git/none) — `.tasks/scm.json` config, `tasks scm` verbs, backends |
 | [docs/RELEASE.md](docs/RELEASE.md) | Release process |
 | [docs/CODE_QUALITY_ROADMAP.md](docs/CODE_QUALITY_ROADMAP.md) | Quality roadmap |
 | [docs/ONBOARDING_SMOKE.md](docs/ONBOARDING_SMOKE.md) | Onboarding smoke test — 7 probe scenarios for fresh agents |

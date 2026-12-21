@@ -254,6 +254,11 @@ curl http://localhost:3000/health/detailed \
 
 ## Project Endpoints
 
+Project create and update accept `git`, `none`, or `auto` for `scm.backend`.
+Project responses retain the original value of legacy `perforce` charters.
+Omit `scm` on unrelated updates to preserve a stored charter, or set it to
+`null` to clear it.
+
 ### POST /api/v1/projects
 
 Create a new project.

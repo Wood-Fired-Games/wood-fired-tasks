@@ -720,7 +720,7 @@ Returns `0` on every successful classification, **including `DAG_CYCLIC`** (the 
 
 ## Source Control (SCM) Commands
 
-Pluggable source-control adapter. Every SCM action funnels through **one** CLI verb dispatcher that resolves the configured backend (`git`, `perforce`, or `none`) for `--repo` and dispatches to it — skills and automation never hard-code git. This section is a compact summary; [`docs/SCM.md`](SCM.md) is the normative deep reference (config schema, resolution precedence, per-backend semantics, per-verb `data` shapes, none-mode recovery).
+Pluggable source-control adapter. Every SCM action funnels through **one** CLI verb dispatcher that resolves the configured backend (`git` or `none`) for `--repo` and dispatches to it — skills and automation never hard-code git. This section is a compact summary; [`docs/SCM.md`](SCM.md) is the normative deep reference (config schema, resolution precedence, per-backend semantics, per-verb `data` shapes, none-mode recovery).
 
 ### tasks scm <verb> [args...]
 
@@ -741,7 +741,7 @@ tasks scm publish --context task-1421
 | Option | Type | Description |
 |--------|------|-------------|
 | --repo <path> | string | Repo root (default: discovered by walking up from cwd to the nearest `.tasks/scm.json` or SCM marker) |
-| --context <key> | string | Scope key namespacing per-run state (none-mode baselines, perforce numbered changelists, temp-client names). Default `"default"`; parallel orchestrators MUST pass distinct contexts. |
+| --context <key> | string | Scope key namespacing per-run state (none-mode baselines). Default `"default"`; parallel orchestrators MUST pass distinct contexts. |
 | --charter-scm <json> | string | Project charter `scm` hint as JSON — the default-only precedence-3 fallback used when there is no `.tasks/scm.json` and no on-disk marker |
 
 **Output (envelope):**
@@ -752,16 +752,16 @@ Every verb prints exactly one single-line JSON object on stdout; human-readable 
 { "ok": true, "verb": "changed-files", "backend": "git", "context": "task-1421", "data": { }, "warnings": [] }
 ```
 
-On failure `ok` is `false` and `data` is replaced by `"error": { "code": "<STABLE_CODE>", "message": "...", "hint": "..." }`. Stable error codes: `CONFIG_INVALID`, `BACKEND_UNAVAILABLE`, `AUTH_EXPIRED`, `NO_REMOTE`, `SUBMIT_CONFLICT`, `UNSUPPORTED_VERB`, `TIMEOUT`, `DIRTY_TREE`, `DETACHED_HEAD`.
+On failure `ok` is `false` and `data` is replaced by `"error": { "code": "<STABLE_CODE>", "message": "...", "hint": "..." }`. Stable error codes: `CONFIG_INVALID`, `BACKEND_UNAVAILABLE`,  `NO_REMOTE`, `UNSUPPORTED_VERB`, `TIMEOUT`, `DIRTY_TREE`, `DETACHED_HEAD`.
 
 **Exit codes:**
 
 | Exit | Meaning |
 |------|---------|
 | 0 | Success — including empty results (e.g. `changed-files` with nothing changed) |
-| 1 | SCM operation failed (push rejected, submit conflict, merge needed) |
-| 2 | Usage / config error (unknown verb, invalid `.tasks/scm.json`, ambiguous auto-detect) |
-| 3 | Backend unavailable (server unreachable, expired auth ticket, `git`/`p4` binary missing) |
+| 1 | SCM operation failed (push rejected, merge needed) |
+| 2 | Usage / config error (unknown verb, invalid `.tasks/scm.json`) |
+| 3 | Backend unavailable (`git` binary missing) |
 | 4 | Verb unsupported for this backend/toggle combination (e.g. none-mode `reset-hard`) |
 | 124 | Inner command exceeded the exec timeout |
 

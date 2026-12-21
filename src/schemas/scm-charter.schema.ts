@@ -20,7 +20,6 @@ import type { ScmBackendConfigValue, ScmBehaviors } from '../scm/types.js';
 /** The `backend` hint — the `.tasks/scm.json` `backend` value set (§3.1), incl. `"auto"`. */
 export const ScmBackendConfigValueSchema = z.enum([
   'git',
-  'perforce',
   'none',
   'auto',
 ] satisfies ScmBackendConfigValue[]);
@@ -59,6 +58,12 @@ export const ScmCharterSchema = z
   })
   .strict();
 export type ScmCharter = z.infer<typeof ScmCharterSchema>;
+
+/** Existing project rows and older servers can return the retired backend. */
+export const StoredScmCharterSchema = ScmCharterSchema.extend({
+  backend: z.enum(['git', 'perforce', 'none', 'auto']).optional(),
+});
+export type StoredScmCharter = z.infer<typeof StoredScmCharterSchema>;
 
 /**
  * Nullable variant for write/read paths where `null` means "no scm default

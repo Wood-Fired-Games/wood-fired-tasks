@@ -296,7 +296,7 @@ export const MANIFEST_SOURCE: readonly ManifestSourceEntry[] = [
     path: 'docs/SCM.md',
     role: 'deep-doc',
     purpose:
-      'Pluggable source-control (SCM) reference: git/perforce/none backends, `.tasks/scm.json` config + resolution precedence, the `tasks scm <verb>` wire contract (envelope, exit codes, per-verb data shapes), and none-mode recovery guidance. Operator- and agent-facing summary; the design spec is the normative contract.',
+      'Pluggable source-control (SCM) reference: git/none backends, `.tasks/scm.json` config + resolution precedence, the `tasks scm <verb>` wire contract (envelope, exit codes, per-verb data shapes), and none-mode recovery guidance. Operator and agent reference for the supported backends.',
     when_to_read: 'on-demand',
     // 458 actual lines at #1598 (this doc's discoverability pass); 550 leaves
     // ~90 lines of headroom for the still-active hardening work on this

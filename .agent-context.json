@@ -182,7 +182,7 @@
     {
       "path": "docs/SCM.md",
       "role": "deep-doc",
-      "purpose": "Pluggable source-control (SCM) reference: git/perforce/none backends, `.tasks/scm.json` config + resolution precedence, the `tasks scm <verb>` wire contract (envelope, exit codes, per-verb data shapes), and none-mode recovery guidance. Operator- and agent-facing summary; the design spec is the normative contract.",
+      "purpose": "Pluggable source-control (SCM) reference: git/none backends, `.tasks/scm.json` config + resolution precedence, the `tasks scm <verb>` wire contract (envelope, exit codes, per-verb data shapes), and none-mode recovery guidance. Operator and agent reference for the supported backends.",
       "when_to_read": "on-demand",
       "line_budget": 550,
       "authority": "authoritative",

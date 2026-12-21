@@ -9,7 +9,7 @@
  * Exit 2 if no piped stdin (TTY detected) or stdin emits an error.
  *
  * Perforce / pluggable-SCM note (docs/superpowers/specs/2026-07-16-pluggable-
- * scm-design.md §5.1): change-ids — bare git SHAs, `p4:<cl>` Perforce
+ * scm-design.md §5.1): change-ids — bare git SHAs, legacy `p4:<cl>` Perforce
  * changelist ids, or empty for none-mode — are carried as free strings
  * (e.g. inside a check's `evidence_url_or_text`) with NO shape constraint in
  * VerificationEvidenceSchema and NO DB column of their own; this validator

@@ -3,7 +3,7 @@
  * pluggable-SCM design spec
  * (`docs/superpowers/specs/2026-07-16-pluggable-scm-design.md`).
  *
- * Every backend (`git-adapter.ts`, `perforce-adapter.ts`, `none-adapter.ts`)
+ * Every backend (`git-adapter.ts`, `none-adapter.ts`)
  * consults this module for `stage` and `changed-files` so the "never stage the
  * planning artifacts / `.gitignore` / `data/*.db` / `.env` / `/bin` / adapter
  * runtime state" rule is enforced in ONE place, in code — not restated per

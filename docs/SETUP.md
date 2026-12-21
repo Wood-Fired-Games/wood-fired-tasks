@@ -232,10 +232,9 @@ global install. The catalog includes `setup`, `usage-patterns`, `cli`, `api`,
 The automation lifecycle talks to source control through a **pluggable SCM
 adapter** — the `tasks scm <verb>` CLI (see the
 [SCM command reference](../README.md#source-control-scm-commands)) — so the same
-`/tasks:*` recipes run unchanged over three interchangeable backends:
+`/tasks:*` recipes run unchanged over two interchangeable backends:
 
 - **git** — byte-parity with native git (default when a `.git` marker is found).
-- **perforce** — changelist-based; change-ids look like `p4:<cl>`.
 - **none** — a no-VCS digest backend for unversioned trees (no change-ids).
 
 ### Which backend a repo uses (precedence)
@@ -267,7 +266,7 @@ are rejected (`.strict()`):
 ```
 
 - **`version`** (required) — schema version, currently `1`.
-- **`backend`** (required) — one of `"git"`, `"perforce"`, `"none"`, or
+- **`backend`** (required) — one of `"git"`, `"none"`, or
   `"auto"` (defer to auto-detection).
 - **`behaviors`** (optional, sparse) — per-verb toggles; any omitted key falls
   back to the backend's default.
