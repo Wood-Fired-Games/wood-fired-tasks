@@ -1,7 +1,7 @@
 /**
  * The `none` SCM backend — no-VCS mode (spec §3.3, §5.5).
  *
- * Unlike the git/perforce backends, `none` spawns **no subprocess**: it is a
+ * Unlike the git backend, `none` spawns **no subprocess**: it is a
  * pure-filesystem adapter. `baseline`/`status`/`changed-files` rest on a
  * **digest manifest** written to `.tasks/.scm/<context>/baseline.json`
  * (per-`context`, so concurrent runs never stomp one shared file). Every
@@ -473,7 +473,7 @@ export class NoneBackend implements ScmBackend {
     throw new ScmError(
       'UNSUPPORTED_VERB',
       'reset-hard is unsupported in none-mode: the digest manifest cannot restore content',
-      'none-mode recovery is manual; use git or perforce for restorable checkpoints.',
+      'none-mode recovery is manual; use git for restorable checkpoints.',
     );
   }
 }

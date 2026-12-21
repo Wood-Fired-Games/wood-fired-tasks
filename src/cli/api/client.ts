@@ -1,3 +1,4 @@
+import { TopologyReportSchema, type TopologyReport } from '../../schemas/topology.schema.js';
 import { env } from '../config/env.js';
 import { withSpinner } from '../output/spinner.js';
 import { resolveAuth } from '../auth/credentials.js';
@@ -186,6 +187,11 @@ async function apiRequest<T>(endpoint: string, options?: RequestInit): Promise<T
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function getProjectTopology(projectId: number): Promise<TopologyReport> {
+  const report = await apiRequest<unknown>(`/api/v1/projects/${projectId}/topology`);
+  return TopologyReportSchema.parse(report);
 }
 
 /**

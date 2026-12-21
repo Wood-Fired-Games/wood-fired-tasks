@@ -217,7 +217,7 @@ Do NOT commit. Do NOT push. Do NOT modify the tasks database. The orchestrator o
 - When the brief asks the subagent to add a CI job, tell it explicitly: copy pinned action SHAs from a neighbouring job in the same workflow rather than fetching new ones. Otherwise the subagent may pick `@v4`-style floating refs that violate the project's pinning convention.
 - **Audit-with-budget pattern.** When the acceptance criteria is "ensure X for every Y" (e.g. "every data-semantic migration has a targeted test", "every cast site is localised"), brief the subagent to *audit first, then act within a budget*. Typical budget: 1-2 fixes per iteration. If the audit surfaces 3+ gaps, the subagent adds **one** representative fix as a worked example, lists the remaining gaps in their summary, and the orchestrator records them in the close-out comment as recommended follow-on tasks. This prevents one task closure from ballooning into a sweep and keeps each commit coherent.
 - Always end with "Do NOT commit". The orchestrator must stage and verify before any commit lands.
-- **Identity resolution before filling in assignee/author fields.** Resolve in order: `git config user.email` → `p4 info` User field (perforce repos; read-only, best-effort, never fails the run) → `$USER` → `claude-<model>-<purpose>`. Never pass the literal `"user"`.
+- **Identity resolution before filling in assignee/author fields.** Resolve in order: `git config user.email` → `$USER` → `claude-<model>-<purpose>`. Never pass the literal `"user"`.
 
 ---
 
@@ -265,7 +265,7 @@ const verifierInputs = {
 
 **Resolving `commit_shas` + `file_changes`** (§5.1 evidence generalization — the field is conceptually **change-ids**, the wire name `commit_shas` is kept for back-compat): after Step 6 records the work through the resolved backend, capture the change-ids from `tasks scm change-id` (`data.ids`) — or from the `tasks scm publish` output (`data.changeId`) when the run publishes — and the changed paths from `tasks scm changed-files <base>` (`data.files[].path`, `<base>` = the run's integration baseline id from `tasks scm baseline`). If Step 6 recorded multiple change-ids, list them in the backend's natural (chronological) order. If the worker reported "no changes needed" and the backend recorded nothing, pass empty arrays — do NOT fabricate. **none-mode empty change-ids is a legitimate state** (there are no commit-shas to report); the §B escape hatch already accepts empty arrays + `NOT_VERIFIED`. **`change_ids`/`base_id` are the forward names** for `commit_shas`/`base_sha` respectively — the latter are back-compat aliases, not the canonical fields, for new consumers.
 
-**Base-integrity assertion (MANDATORY for worktree-isolated workers).** Populate `base_sha` with the run's integration baseline id from `tasks scm baseline` (`data.id` — a `<sha>` for git, `p4:<cl>` for perforce, or the `none:<digest>` id the verifier re-derives) and instruct the verifier, as its FIRST check, to assert the worktree's current baseline (its own `tasks scm baseline` `data.id`) equals `base_sha` (or, for a linear-history backend, is a descendant of it). A worktree cut from a stale base (see §A STEP 0) silently invalidates every downstream check — reinvented files, reverted registrations, diffs that look clean against the wrong tree. If the current baseline id does not match `base_sha`, the verifier MUST return `verdict: NOT_VERIFIED` (base mismatch) instead of grading a stale tree. This is the read-side backstop to §A's write-side STEP 0 guard and the orchestrator's §3b post-dispatch check.
+**Base-integrity assertion (MANDATORY for worktree-isolated workers).** Populate `base_sha` with the run's integration baseline id from `tasks scm baseline` (`data.id` — a `<sha>` for git, or the `none:<digest>` id the verifier re-derives) and instruct the verifier, as its FIRST check, to assert the worktree's current baseline (its own `tasks scm baseline` `data.id`) equals `base_sha` (or, for a linear-history backend, is a descendant of it). A worktree cut from a stale base (see §A STEP 0) silently invalidates every downstream check — reinvented files, reverted registrations, diffs that look clean against the wrong tree. If the current baseline id does not match `base_sha`, the verifier MUST return `verdict: NOT_VERIFIED` (base mismatch) instead of grading a stale tree. This is the read-side backstop to §A's write-side STEP 0 guard and the orchestrator's §3b post-dispatch check.
 
 **Always populate `additional_observations` with the orchestrator's Step-5 validation results.** One entry per independently re-run command, quoted from
 tool results that already returned (§L): e.g.
@@ -378,14 +378,14 @@ safe_count: <non-negative integer>
 \`\`\`diff
 <git diff <pre>..HEAD -- <file_path> excerpt restricted to the hunks worker_a touched>
 \`\`\`
-(git backend; under perforce/none derive the equivalent excerpt via `tasks scm changed-files <base>` plus a per-file content comparison)
+(git backend; under none derive the equivalent excerpt via `tasks scm changed-files <base>` plus a per-file content comparison)
 
 ### Diff from task #<id_b>
 
 \`\`\`diff
 <git diff <pre>..HEAD -- <file_path> excerpt restricted to the hunks worker_b touched>
 \`\`\`
-(git backend; under perforce/none derive the equivalent excerpt via `tasks scm changed-files <base>` plus a per-file content comparison)
+(git backend; under none derive the equivalent excerpt via `tasks scm changed-files <base>` plus a per-file content comparison)
 
 ### Auditor evidence
 
@@ -663,23 +663,13 @@ Column rules:
 
 **Called from:** `loop-dag.md` §5g (terminal step). `/tasks:loop` does NOT call this — see "Not-affected" below.
 
-**Why it exists.** `/tasks:loop-dag` dispatches each wave's workers in parallel, so every worker `Agent` call MUST set `isolation: "worktree"` — otherwise concurrent workers stomp each other in the shared tree (the shared-tree hazard: a worker can revert another's edits — restoring tracked files to their base state — even when their declared file sets are disjoint). The harness gives each isolated worker its own `.claude/worktrees/agent-<id>` worktree on a `worktree-agent-<id>` branch, and auto-removes a worktree **only when it is left unchanged**. Every worker edits files, so its worktree is always "changed" and is **never auto-cleaned**; left alone they accumulate across runs (observed: tens of stale worktrees + branches, which also pollute file searches with duplicate copies of every file). §5g reclaims them at run-end.
+The platform creates worker worktrees. The orchestrator accounts for its dispatches at run end. The Git adapter cannot exclude concurrent writers from platform worktrees. Even a settled PASS worker can have an ignored file written after a clean status scan. The adapter therefore leaves all directories, registrations and branches in place.
 
-**Ordering.** Runs ONCE per run, AFTER §5f's termination emit, on EVERY termination path (clean drain, `--max-waves` checkpoint, §2f gate refusal, §2g feasibility wipeout, §3a stall, user abort, unexpected error). On paths that dispatched no isolated workers (e.g. `--concurrency 1`, or a pre-dispatch abort) discovery finds nothing and the step is a no-op.
-
-**Procedure:**
-
-1. **Capture the integration baseline once, at run start.** Record the run's integration baseline id from `tasks scm baseline` (`data.id`) when the loop began as `<base>` (usually the tip of `main`; on a feature branch it is that branch's tip). This is the same `<base>` §B populates into `base_sha` and the target §3d/§6c integrates PASS results onto. The gate compares against `<base>`, NOT a hardcoded `main`.
-
-2. **Enumerate candidates.** The candidates are the isolation ids the run dispatched with `isolation: "worktree"` (recorded in orchestrator dispatch state as `<id>`), together with any still-present isolation the backend/harness reports for the same `--context`. Each candidate is reclaimed through `tasks scm teardown-isolation <id>` (step 4). Enumeration is kill-safe: a re-run re-discovers still-present leftovers, including those from prior crashed runs, and reclaims only the ones still present.
-
-3. **Integration-safety gate (per candidate `<id>`).** Reclamation is gated on full integration. An isolation is SAFE to reclaim only when every change it holds is already integrated onto `<base>` — the common case, because workers do NOT commit per §A, so the fix landed on `<base>` via the orchestrator and the isolation holds no un-integrated change. `tasks scm teardown-isolation <id>` performs this backend-appropriate gate and reclaims ONLY fully-integrated isolation; any isolation still holding un-integrated change is RETAINED, never discarded. This is the load-bearing safety property: the teardown can only ever remove fully-integrated leftovers.
-
-4. **Reclaim the safe set.** For each candidate, run `tasks scm teardown-isolation <id>` (idempotent — a "not isolated / nothing to reclaim" result is success). **Platform-worktree note (§5.2):** worktree isolation is provided by the Claude Code platform harness (`isolation: "worktree"` on the Agent call), which owns worktree creation and therefore the concrete worktree/branch reclamation — unlock the locked isolation, force-remove the "changed" tree, delete the reclaimed branch, prune stale admin entries. A CLI subprocess cannot request or reclaim a platform worktree, so no `tasks scm` verb owns that concrete step; `tasks scm teardown-isolation <id>` is the backend-appropriate delegation point (git-backend → platform-harness worktree reclamation; perforce → temp-client discard; none/off → shared tree, nothing to reclaim).
-
-5. **Record + re-emit.** Put the retain set into the `## Retained Worktrees` LOOP-RUN.md body block (§5d) — one bullet per retained isolation id with its un-integrated change count and the `tasks scm changed-files <base>` command (run within that isolation) to inspect it — then **re-emit LOOP-RUN.md once more** (the §5b kill-safe rewrite) so the block reflects the post-teardown state. This final write is the run's true terminal action; wrap §5g in the same `try/finally`-equivalent guard as §5f so a teardown exception still leaves a written LOOP-RUN.md.
-
-**Kill-safety / idempotency.** Because reclamation runs through the idempotent `tasks scm teardown-isolation <id>` (gated on full integration onto `<base>`), re-running the teardown (or the next loop run) reclaims only the still-present, fully-integrated leftovers — the second run is a no-op. A teardown killed mid-way leaves a consistent partial state the next run finishes. Mirrors §5b's kill-safe posture.
+1. After §5f on every termination path, use the run's dispatch records to identify worktrees by path and branch. Shared-tree workers require no cleanup.
+2. For a Git dispatch, `tasks scm teardown-isolation <id> --repo <integration-checkout>` reports `data.tornDown: false` and a warning. Passing an integration tip also leaves the worktree in place. Record any surviving directory, registration or branch in `## Retained Worktrees`, together with the reason for retention. If inspection fails, record the unknown state.
+3. Older CLIs can return `tornDown: true` without acting. Check the recorded directory, registration and branch before labeling a dispatch already gone. Keep any partial cleanup visible, including a surviving branch after directory removal. Retrying is safe.
+4. Leave manual cleanup to an operator who can exclude writers throughout inspection and removal, verify ownership and ancestry against the integration target, and preserve unique staged, unstaged, untracked and ignored content. The loop must never force removal, delete a surviving branch, or prune as a fallback.
+5. Re-emit LOOP-RUN.md (§5b) even on error. Resume reporting from the same run's recorded dispatches.
 
 **`/tasks:loop` is NOT affected.** `/tasks:loop` (`loop.md`) is sequential — one worker at a time — and dispatches workers WITHOUT `isolation: "worktree"` (they run in the shared main tree; `isolation` and `--concurrency` are loop-dag-only). It therefore creates no per-worker worktrees or `worktree-agent-*` branches and has nothing to tear down. If a future change ever parallelizes `/tasks:loop`, it must adopt worktree isolation AND port this teardown step.
 
@@ -711,7 +701,7 @@ Additionally run the **skills↔client-package mirror parity check** *when prese
 
 For MCP tools **NEWLY ADDED during this run**, exercise them through the **remote proxy** (`dist/mcp/remote/…`, the path `wft-mcp` → `dist/mcp/remote/index.js` → `src/mcp/remote/register-tools.ts` serves) — **NOT** in-process stdio registration. The retro's shipped smoke failed precisely because it exercised the tool in-process while the remote path was empty.
 
-- **Detect "newly added":** a tool is newly-added if this run's commits touched a tool registrar — files under `src/mcp/tools/` or `src/mcp/register-tools.ts` / `src/mcp/remote/register-tools.ts`. Diff the run's commit range (`git diff --name-only <run_base>..HEAD -- src/mcp/tools src/mcp/register-tools.ts src/mcp/remote/register-tools.ts`) and extract the `registerTool('<name>', …)` names introduced (git backend; under perforce/none derive the equivalent via `tasks scm changed-files <base>`, then filter the returned list to these paths).
+- **Detect "newly added":** a tool is newly-added if this run's commits touched a tool registrar — files under `src/mcp/tools/` or `src/mcp/register-tools.ts` / `src/mcp/remote/register-tools.ts`. Diff the run's commit range (`git diff --name-only <run_base>..HEAD -- src/mcp/tools src/mcp/register-tools.ts src/mcp/remote/register-tools.ts`) and extract the `registerTool('<name>', …)` names introduced (git backend; under none derive the equivalent via `tasks scm changed-files <base>`, then filter the returned list to these paths).
 - **Smoke via the remote path:** for each newly-added tool name, confirm it is reachable through the remote proxy — it appears in `harvestRemoteToolNames()` (the remote registrar's surface) AND a remote-proxy invocation reaches its backing REST endpoint (not just stdio registration). In-process-only reachability does NOT count.
 
 **If a newly-added tool is unreachable via the remote path → the gate is RED.**

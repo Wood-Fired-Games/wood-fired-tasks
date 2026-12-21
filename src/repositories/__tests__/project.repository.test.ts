@@ -30,6 +30,17 @@ describe('ProjectRepository', () => {
     expect(project.updated_at).toBeDefined();
   });
 
+  it('preserves a retired SCM charter across reads and unrelated updates', () => {
+    const project = repo.create({ name: 'Legacy project' });
+    const scm = { backend: 'perforce', behaviors: { publish: false } };
+    db.prepare('UPDATE projects SET scm = ? WHERE id = ?').run(JSON.stringify(scm), project.id);
+
+    expect(repo.findById(project.id)?.scm).toEqual(scm);
+    expect(repo.findAll()[0]?.scm).toEqual(scm);
+    expect(repo.update(project.id, { description: 'Edited description' }).scm).toEqual(scm);
+    expect(repo.update(project.id, { scm: null }).scm).toBeNull();
+  });
+
   it('should return null for non-existent ID', () => {
     const project = repo.findById(999);
     expect(project).toBeNull();

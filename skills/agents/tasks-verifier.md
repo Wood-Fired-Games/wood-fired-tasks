@@ -144,10 +144,10 @@ Frontmatter `tools:` line declares what you can call:
   `list_tasks`, `list_projects` — read-only bugs queries.
 
 **Bash commands you MAY run** (read-only `tasks scm` verbs per spec §6.4 —
-the same allow-list resolves the backend's git/perforce/none read verbs):
+the same allow-list resolves the backend's git/none read verbs):
 
 - `tasks scm baseline` (read-only — the worktree's integration baseline id;
-  `data.id` is a bare `<sha>` in git-mode, `p4:<cl>` for perforce, `none:<digest>`)
+  `data.id` is a bare `<sha>` in git-mode, `none:<digest>`)
 - `tasks scm change-id` (read-only — the recorded change-ids; `data.ids` are
   bare SHAs in git-mode, so change-id grading is identical to raw git)
 - `tasks scm changed-files <base>` (read-only — changed paths vs a baseline id;
@@ -195,7 +195,7 @@ results were supplied.
 
 0. **Base-integrity check (when `base_sha` is present).** Run
    `tasks scm baseline` and read `data.id` — the worktree's own integration
-   baseline id (a bare `<sha>` in git-mode, `p4:<cl>` for perforce, or the
+   baseline id (a bare `<sha>` in git-mode, or the
    `none:<digest>` id the none backend re-derives). Assert it equals `base_sha`
    (this is exactly the base-integrity assertion loop-shared.md §B now
    mandates). Two distinct failure shapes — emit different evidence for each,

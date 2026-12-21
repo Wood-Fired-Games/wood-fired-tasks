@@ -360,13 +360,18 @@ export class GitBackend implements ScmBackend {
     return { strategy: 'platform-worktree' };
   }
 
-  /**
-   * `teardown-isolation <id>` (§4): git worktrees are platform-managed and this
-   * backend records none of its own (isolate is a no-op), so teardown is a no-op
-   * success — it never sweeps `.claude/worktrees/*` wholesale (§4).
-   */
-  async teardownIsolation(_ctx: ScmVerbContext, _id: string): Promise<ScmTeardownIsolationData> {
-    return { tornDown: true };
+  /** The platform grants no exclusive writer lease to this subprocess. */
+  async teardownIsolation(
+    ctx: ScmVerbContext,
+    _id: string,
+    _integrationTip?: string,
+  ): Promise<ScmTeardownIsolationData> {
+    ctx.warnings?.push(
+      'No Git cleanup performed: the backend cannot exclude concurrent writers. ' +
+        'Record the dispatch path and branch for operator inspection. Before manual cleanup, ' +
+        'exclude writers and verify integration and all staged, unstaged, untracked and ignored files.',
+    );
+    return { tornDown: false };
   }
 
   /** `reset-hard <ref>` (§4): `git reset --hard <ref>` → `{ reset:true }`. */

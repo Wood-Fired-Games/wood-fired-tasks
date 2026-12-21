@@ -54,8 +54,12 @@ jobs:
       # Same as the test job: coverage exercises tests that read packaged
       # dist/skills assets via the resolver, so dist/ must exist first.
       - run: npm run build
+      - name: Install zsh (completion test)
+        run: command -v zsh || (sudo apt-get update -q && sudo apt-get install -y -q zsh)
       - name: Run tests with coverage (fails when thresholds drop)
         run: npm run test:coverage
+        env:
+          WFT_REQUIRE_ZSH: '1'
 
   deps:
     runs-on: ubuntu-latest

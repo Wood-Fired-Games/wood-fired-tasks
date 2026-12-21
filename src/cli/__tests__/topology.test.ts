@@ -1,12 +1,4 @@
-/**
- * Wave 4.1 (task #318) — In-process tests for src/cli/commands/topology.ts.
- *
- * Mirrors db-check.test.ts: spin up a real on-disk SQLite, run migrations,
- * seed a handful of rows via the repositories, then drive the Commander
- * subcommand with parseAsync. The CLI command opens the DB read-only so we
- * verify it works even after seeding from a separate write handle.
- */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import Database from '../../db/driver.js';
 import { mkdtempSync, rmSync } from 'fs';
@@ -18,7 +10,9 @@ import { ProjectRepository } from '../../repositories/project.repository.js';
 import { TaskRepository } from '../../repositories/task.repository.js';
 import { DependencyRepository } from '../../repositories/dependency.repository.js';
 
-vi.mock('../config/env.js', () => ({}));
+import { createServer } from '../../api/server.js';
+import { seedAuth } from '../../api/__tests__/helpers/auth.js';
+import { setTokenOverride, writeCredentials } from '../auth/credentials.js';
 
 describe('topology command', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -26,7 +20,6 @@ describe('topology command', () => {
   let tmpDir: string;
   let dbPath: string;
   let program: Command;
-  const savedDbPath = process.env.DATABASE_PATH;
 
   beforeEach(async () => {
     process.exitCode = 0;
@@ -42,8 +35,10 @@ describe('topology command', () => {
     await runMigrations(db);
     db.close();
 
-    process.env.DATABASE_PATH = dbPath;
-    process.env.NO_COLOR = '1';
+    vi.stubEnv('DATABASE_PATH', dbPath);
+    vi.stubEnv('WFT_CREDENTIALS_PATH', join(tmpDir, 'credentials'));
+    vi.stubEnv('API_BASE_URL', undefined);
+    vi.stubEnv('NO_COLOR', '1');
 
     const { topologyCommand } = await import('../commands/topology.js');
     program = new Command();
@@ -55,20 +50,16 @@ describe('topology command', () => {
     consoleErrorSpy.mockRestore();
     stdoutSpy.mockRestore();
     rmSync(tmpDir, { recursive: true, force: true });
-    if (savedDbPath === undefined) {
-      delete process.env.DATABASE_PATH;
-    } else {
-      process.env.DATABASE_PATH = savedDbPath;
-    }
-    delete process.env.NO_COLOR;
+    vi.unstubAllEnvs();
+    setTokenOverride(null);
     process.exitCode = 0;
   });
 
-  function seedFlatProject(taskCount: number): number {
+  function seedFlatProject(taskCount: number, name = 'Flat Project'): number {
     const db = new Database(dbPath);
     const projectRepo = new ProjectRepository(db);
     const taskRepo = new TaskRepository(db);
-    const project = projectRepo.create({ name: 'Flat Project' });
+    const project = projectRepo.create({ name });
     for (let i = 0; i < taskCount; i++) {
       taskRepo.create({
         title: `t${i}`,
@@ -157,5 +148,105 @@ describe('topology command', () => {
     expect(report.roots).toEqual([ids[0]]);
     expect(report.leaves).toEqual([ids[4]]);
     expect(process.exitCode).toBe(0);
+  });
+
+  describe('configured API', () => {
+    let remote: Awaited<ReturnType<typeof createServer>>;
+    let url: string;
+    let token: string;
+    let projectId: number;
+    let first: number;
+    let second: number;
+
+    beforeAll(async () => {
+      remote = await createServer({ dbPath: ':memory:' });
+      url = await remote.server.listen({ host: '127.0.0.1', port: 0 });
+      const { app } = remote;
+      token = seedAuth(app.db).token;
+      projectId = app.projectService.createProject({ name: 'Remote graph' }).id;
+      const task = { project_id: projectId, priority: 'medium', created_by: 'seed' } as const;
+      first = app.taskService.createTask({ ...task, title: 'first' }).id;
+      second = app.taskService.createTask({ ...task, title: 'second' }).id;
+    });
+
+    afterAll(async () => {
+      await remote.server.close();
+      remote.app.db.close();
+    });
+
+    async function classify(id = projectId) {
+      await program.parseAsync(['node', 'tasks', '--json', 'topology', '--project', String(id)]);
+    }
+
+    it('uses the saved login and reports the server graph and advisory as its edges change', async () => {
+      expect(seedFlatProject(3)).toBe(projectId);
+      writeCredentials({
+        active: {
+          server: url,
+          token,
+          token_id: 1,
+          user_id: 1,
+          display_name: 'test',
+          email: null,
+          logged_in_at: '2026-01-01T00:00:00Z',
+        },
+      });
+
+      async function report() {
+        stdoutSpy.mockClear();
+        await classify();
+        expect(process.exitCode).toBe(0);
+        return JSON.parse(stdoutSpy.mock.calls.map(([chunk]) => String(chunk)).join(''));
+      }
+
+      expect(await report()).toEqual({
+        topology: 'FLAT',
+        advisory: '/tasks:loop',
+        edges: [],
+        roots: [first, second],
+        leaves: [first, second],
+      });
+      const deps = new DependencyRepository(remote.app.db);
+      deps.create({ task_id: first, blocks_task_id: second });
+      expect(await report()).toEqual({
+        topology: 'DAG',
+        advisory: '/tasks:loop-dag',
+        edges: [{ from: first, to: second }],
+        roots: [first],
+        leaves: [second],
+      });
+      deps.create({ task_id: second, blocks_task_id: first });
+      expect(await report()).toEqual({
+        topology: 'DAG_CYCLIC',
+        advisory: 'BLOCKED',
+        edges: [
+          { from: first, to: second },
+          { from: second, to: first },
+        ],
+        roots: [],
+        leaves: [],
+      });
+    });
+
+    it('fails on an unknown server project even when the local SQLite project exists', async () => {
+      seedFlatProject(1);
+      const localOnly = seedFlatProject(1, 'Local only');
+      vi.stubEnv('API_BASE_URL', url);
+      setTokenOverride(token);
+      stdoutSpy.mockClear();
+      await classify(localOnly);
+      expect(process.exitCode).toBe(1);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringMatching(/not found|404/i));
+      expect(stdoutSpy).not.toHaveBeenCalled();
+    });
+
+    it('requires authentication when a server URL is configured', async () => {
+      vi.stubEnv('API_BASE_URL', url);
+      stdoutSpy.mockClear();
+      await classify();
+      expect(process.exitCode).toBe(1);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('tasks login'));
+      expect(stdoutSpy).not.toHaveBeenCalled();
+    });
   });
 });

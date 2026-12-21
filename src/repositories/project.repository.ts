@@ -1,13 +1,13 @@
 import type Database from '../db/driver.js';
 import { ModelPolicySchema } from '../schemas/model-policy.schema.js';
-import { ScmCharterSchema } from '../schemas/scm-charter.schema.js';
+import { StoredScmCharterSchema } from '../schemas/scm-charter.schema.js';
 import type {
   ArchivedFilter,
   Project,
   CreateProjectDTO,
   ValueCharter,
   ModelPolicy,
-  ScmCharter,
+  StoredScmCharter,
 } from '../types/task.js';
 import { DEFAULT_PAGE_LIMIT, DEFAULT_PAGE_OFFSET, MAX_PAGE_LIMIT } from '../types/task.js';
 import type { IProjectRepository, PaginationOptions, ProjectArchiveResult } from './interfaces.js';
@@ -32,14 +32,14 @@ function inflateValueCharter<
   T extends {
     value_charter?: string | ValueCharter | null;
     model_policy?: string | ModelPolicy | null;
-    scm?: string | ScmCharter | null;
+    scm?: string | StoredScmCharter | null;
   },
 >(
   project: T,
 ): T & {
   value_charter: ValueCharter | null;
   model_policy: ModelPolicy | null;
-  scm: ScmCharter | null;
+  scm: StoredScmCharter | null;
 } {
   const rawCharter = project.value_charter;
   const parsedCharter =
@@ -51,14 +51,14 @@ function inflateValueCharter<
     typeof rawPolicy === 'string'
       ? parseJsonColumn(rawPolicy, ModelPolicySchema)
       : (rawPolicy ?? null);
-  // Pluggable SCM: `scm` validates on read too — `ScmCharterSchema` is
+  // Pluggable SCM: `scm` validates on read too — `StoredScmCharterSchema` is
   // `.strict()` and the project RESPONSE schema embeds it, so an unvalidated
   // stored shape (corruption, hand-edit, forward-version row) would 500 the
   // response serializer over one bad row. Degrading to `null` reads as "no scm
   // default → no precedence-2 fallback". Mirrors `model_policy` above.
   const rawScm = project.scm;
   const parsedScm =
-    typeof rawScm === 'string' ? parseJsonColumn(rawScm, ScmCharterSchema) : (rawScm ?? null);
+    typeof rawScm === 'string' ? parseJsonColumn(rawScm, StoredScmCharterSchema) : (rawScm ?? null);
   return {
     ...project,
     value_charter: parsedCharter,

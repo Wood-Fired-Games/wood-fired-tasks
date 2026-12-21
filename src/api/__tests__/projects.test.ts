@@ -43,6 +43,33 @@ describe('Project CRUD Routes', () => {
     expect(body.created_at).toBeDefined();
   });
 
+  it('returns legacy SCM charters but rejects the retired backend on writes', async () => {
+    const scm = { backend: 'perforce', behaviors: { publish: false } };
+    const url = '/api/v1/projects';
+    const rejected = await server.inject({
+      method: 'POST',
+      url,
+      headers,
+      payload: { name: 'Retired backend', scm },
+    });
+    expect(rejected.statusCode).toBe(400);
+
+    const row = db
+      .prepare('INSERT INTO projects (name, scm) VALUES (?, ?)')
+      .run('Legacy SCM project', JSON.stringify(scm));
+    const projectUrl = `${url}/${row.lastInsertRowid}`;
+    const update = await server.inject({
+      method: 'PUT',
+      url: projectUrl,
+      headers,
+      payload: { scm },
+    });
+    expect(update.statusCode).toBe(400);
+    const read = await server.inject({ method: 'GET', url: projectUrl, headers });
+    expect(read.statusCode).toBe(200);
+    expect(read.json().scm).toEqual(scm);
+  });
+
   it('should list all projects with GET /projects (envelope)', async () => {
     const response = await server.inject({
       method: 'GET',

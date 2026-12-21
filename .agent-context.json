@@ -2,7 +2,7 @@
   "$schema_version": "1",
   "_generated": {
     "by": "scripts/agent-context/generate.ts",
-    "generated_at": "2026-11-28T17:37:51.069Z",
+    "generated_at": "2026-12-21T16:53:03.022Z",
     "do_not_edit": "Regenerate with `npm run agent-context:gen` after changing scripts/agent-context/manifest.ts."
   },
   "project": {
@@ -22,7 +22,7 @@
       "status": "present",
       "approx_token_budget": 3000,
       "actual_lines": 144,
-      "sha256": "c705dfd1132fa8514754ec96e6c2fe7cb2eb0d9d8cfc9675fa041509009adbe2",
+      "sha256": "52ba5843e048654163dfab5cac16de67b85077985a5493a0e3ad1b3a0fecfedb",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -50,7 +50,7 @@
       "status": "present",
       "approx_token_budget": 5000,
       "actual_lines": 160,
-      "sha256": "4db9e87c94048402aac77881f23b7a9b46c183a028045ff910e8de5ef03d31a0",
+      "sha256": "e7d4dc9b025a3358f9eb08d762d8c63836a21dded3203333d601813acca02a57",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -77,8 +77,8 @@
       "owner_role": "Repository maintainers",
       "status": "present",
       "approx_token_budget": 5000,
-      "actual_lines": 207,
-      "sha256": "72386c5e201e77249ccc694a557fdbd06bef0fb26ab82662882e400fee739d03",
+      "actual_lines": 206,
+      "sha256": "08be84299e900677708ac0d77871d94746e39c4d2095b584789a90883de070bd",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -93,7 +93,7 @@
       "notes": "Hand-authored today; counts drift-checked by scripts/agent-context/__tests__/interfaces-counts.test.ts. A future task may swap to a true generator.",
       "approx_token_budget": 8000,
       "actual_lines": 400,
-      "sha256": "46981aeba1b8814b631bcca9baf6db63ff90cb3a03bfddd0fa74fd5a633b0c3f",
+      "sha256": "96e2f3a55b6e9a98c3565a299e3dcf3daa5ab403684c20fc92e0a22198522b71",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -106,8 +106,8 @@
       "owner_role": "Repository maintainers",
       "status": "present",
       "approx_token_budget": 6000,
-      "actual_lines": 271,
-      "sha256": "ca19ef140b8ccd3a7941b0d104a40aa70deca06224e135b7173ad97a30d08d85",
+      "actual_lines": 269,
+      "sha256": "eb995c7c35d8328197332848f657b2564a1891da7d7761b1e406842aa534b093",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -121,8 +121,8 @@
       "status": "present",
       "notes": "Advisory budget — currently exceeds the contract target; tighten in a follow-up.",
       "approx_token_budget": 34600,
-      "actual_lines": 1727,
-      "sha256": "b1ca2d3524e26247e4809531a4d8b78a1350ff7006ec7714df52aede3d024f2f"
+      "actual_lines": 1729,
+      "sha256": "91ef82ce4b32fc4158039c1dec1ad48c21ad64e5f47db8fcd27fa898e7cc70cf"
     },
     {
       "path": "docs/MCP.md",
@@ -136,7 +136,7 @@
       "notes": "Advisory budget — tighten in a follow-up.",
       "approx_token_budget": 30000,
       "actual_lines": 1409,
-      "sha256": "34f14d68dedeb9b35585107bdfbb7650590f085c375b3a28c530bb9779c9323c"
+      "sha256": "17da624654c2aad8499be640f93460dfff4b2e584c4a7928879041ef3b8d5ccc"
     },
     {
       "path": "docs/CLI.md",
@@ -150,7 +150,7 @@
       "notes": "Advisory budget — tighten in a follow-up.",
       "approx_token_budget": 39000,
       "actual_lines": 1950,
-      "sha256": "d8af22fdd320d1040fba004a23784cc67aa6d0b51b28c7d723b462383e891e87"
+      "sha256": "fac1152ab69ac8f462c0452ebaa491e27f17fcc8027303d5a42e585ef533eadb"
     },
     {
       "path": "docs/SETUP.md",
@@ -163,8 +163,8 @@
       "status": "present",
       "notes": "Advisory budget — tighten in a follow-up.",
       "approx_token_budget": 32400,
-      "actual_lines": 1594,
-      "sha256": "3487efda01d522f51a6a6240887ae4253fa32f17be95636d3cf69d5408c5fcaf"
+      "actual_lines": 1593,
+      "sha256": "792b4cd3fb9b2a5b3bf26ba2659a5c7f0c09dfb1edd1f970407bea37636ed66e"
     },
     {
       "path": "docs/SLACK.md",
@@ -182,7 +182,7 @@
     {
       "path": "docs/SCM.md",
       "role": "deep-doc",
-      "purpose": "Pluggable source-control (SCM) reference: git/perforce/none backends, `.tasks/scm.json` config + resolution precedence, the `tasks scm <verb>` wire contract (envelope, exit codes, per-verb data shapes), and none-mode recovery guidance. Operator- and agent-facing summary; the design spec is the normative contract.",
+      "purpose": "Pluggable source-control (SCM) reference: git/none backends, `.tasks/scm.json` config + resolution precedence, the `tasks scm <verb>` wire contract (envelope, exit codes, per-verb data shapes), and none-mode recovery guidance. Operator and agent reference for the supported backends.",
       "when_to_read": "on-demand",
       "line_budget": 550,
       "authority": "authoritative",
@@ -190,8 +190,8 @@
       "status": "present",
       "notes": "Shipped by the pluggable-SCM feature (task #1544+); this entry (task #1598) is what gives it agent-context freshness/budget enforcement.",
       "approx_token_budget": 11000,
-      "actual_lines": 458,
-      "sha256": "830b2d3df8d9be2cc07554e7c5870573ef977ae35051501086ac7d235c26e2db"
+      "actual_lines": 359,
+      "sha256": "8d5841465fea2a86e169301fc7c9186188b91cd3fbbcfa59e11394cd329d7c29"
     },
     {
       "path": "docs/RELEASE.md",
@@ -445,7 +445,7 @@
       "status": "present",
       "approx_token_budget": 1800,
       "actual_lines": 73,
-      "sha256": "2798a5679b2491abaa8a84bd5f7bd96788a6cc1ee1c71b754208ef88445ed208",
+      "sha256": "2776ec431f140f86459d49f7b6c6993bc946e919cfd64cc4be5920d600091b86",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -486,8 +486,8 @@
       "status": "present",
       "notes": "Owner line check exempt — front-door doc, not agent-facing primary.",
       "approx_token_budget": 18200,
-      "actual_lines": 907,
-      "sha256": "5d5b82d73d3ab1886b33dc2c40dc5461a33a3e30aa4b5b5932bc414a1e00ef65"
+      "actual_lines": 906,
+      "sha256": "2507c95d7e47cf42b2c338739b223a039cee9a3f2897b1cd4643ac32cbc9e936"
     },
     {
       "path": "SECURITY.md",
@@ -515,7 +515,7 @@
       "notes": "Adapter file. Owner line check exempt. Must link to AGENTS.md — enforced by check.ts adapter-link check.",
       "approx_token_budget": 1200,
       "actual_lines": 41,
-      "sha256": "2a3c6f6ae2ba3e5512388954115aac498aa92a3d951fa1a302185949fbb6f16d"
+      "sha256": "2683c2efd191e23ad437eada9c92c1f151af6621d1c5aa8c6ce5c7ef24507647"
     },
     {
       "path": "CLAUDE.md",

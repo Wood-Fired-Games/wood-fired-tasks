@@ -2,7 +2,7 @@
  * Shared TypeScript contract for the pluggable-SCM adapter.
  *
  * Types only — no backend logic. Backend implementations
- * (`git-adapter.ts`, `perforce-adapter.ts`, `none-adapter.ts`) implement
+ * (`git-adapter.ts`, `none-adapter.ts`) implement
  * {@link ScmBackend} against these shapes; `src/cli/` wraps each adapter
  * call into the wire envelope defined here before printing it to stdout.
  *
@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------------
 
 /** A resolved SCM backend — never `"auto"` once `detect` has run (§3.2). */
-export type ScmBackendName = 'git' | 'perforce' | 'none';
+export type ScmBackendName = 'git' | 'none';
 
 /** The `backend` value as written in `.tasks/scm.json` (§3.1) — `"auto"` triggers §3.2 resolution. */
 export type ScmBackendConfigValue = ScmBackendName | 'auto';
@@ -39,7 +39,7 @@ export interface ScmConfigFile {
 }
 
 /** How isolation is actually achieved for the resolved backend (§4 `isolate`, §5.2). */
-export type ScmIsolationCapability = 'platform-worktree' | 'p4-client' | 'serialized' | 'shared';
+export type ScmIsolationCapability = 'platform-worktree' | 'shared';
 
 // ---------------------------------------------------------------------------
 // Verb identifiers (spec §4 verb table)
@@ -75,7 +75,7 @@ export interface ScmDetectData {
 }
 
 export interface ScmBaselineData {
-  /** `<sha>` (git) | `p4:<cl>` (perforce) | `none:<sha256-of-canonical-manifest>` (none, §5.5). */
+  /** `<sha>` (git) | `none:<sha256-of-canonical-manifest>` (none, §5.5). */
   id: string;
   /** Path to the digest manifest — none backend only (§5.5). */
   manifestPath?: string;
@@ -103,7 +103,7 @@ export interface ScmChangedFilesData {
   files: ScmChangedFile[];
 }
 
-export type ScmRecordMode = 'commit' | 'submit' | 'shelve' | 'noop';
+export type ScmRecordMode = 'commit' | 'noop';
 
 export interface ScmRecordData {
   recorded: boolean;
@@ -117,16 +117,11 @@ export interface ScmChangeIdData {
 
 export interface ScmPublishData {
   published: boolean;
-  /** perforce: the final, renumbered CL (§4.2) — never a pending CL number. */
   changeId: string | null;
 }
 
 export interface ScmIsolateData {
   strategy: ScmIsolationCapability;
-  /** Scratch dir — perforce only. */
-  path?: string;
-  /** p4 client name — perforce only. */
-  client?: string;
 }
 
 /**
@@ -177,9 +172,7 @@ export interface ScmVerbDataMap {
 export const SCM_ERROR_CODES = [
   'CONFIG_INVALID',
   'BACKEND_UNAVAILABLE',
-  'AUTH_EXPIRED',
   'NO_REMOTE',
-  'SUBMIT_CONFLICT',
   'UNSUPPORTED_VERB',
   'TIMEOUT',
   'DIRTY_TREE',
@@ -256,9 +249,9 @@ export const SCM_EXIT_CODES = {
   SUCCESS: 0,
   /** SCM operation failed (push rejected, submit conflict, merge needed). Retryable after remediation. */
   OPERATION_FAILED: 1,
-  /** Usage / config error (unknown verb, invalid `.tasks/scm.json`, ambiguous auto-detect). Not retryable. */
+  /** Usage / config error (unknown verb, invalid `.tasks/scm.json`). Not retryable. */
   USAGE_OR_CONFIG_ERROR: 2,
-  /** Backend unavailable (p4 server unreachable, expired ticket, `git`/`p4` binary missing). Retryable after recovery. */
+  /** Backend unavailable (Git binary missing). Retryable after recovery. */
   BACKEND_UNAVAILABLE: 3,
   /** Verb unsupported for this backend/toggle combination (e.g. none-mode `reset-hard`). Never retryable. */
   UNSUPPORTED_VERB: 4,
@@ -275,8 +268,7 @@ export type ScmExitCode = (typeof SCM_EXIT_CODES)[keyof typeof SCM_EXIT_CODES];
 /**
  * Global scoping every verb call carries (§4): `--repo` (resolution root
  * override, §3.2) and `--context` (caller-chosen scope key namespacing
- * per-run state — none-mode baselines, perforce numbered changelists,
- * temp-client names). Callers MUST pass distinct `context` values for
+ * per-run state — none-mode baselines). Callers MUST pass distinct `context` values for
  * parallel orchestrators.
  */
 export interface ScmVerbContext {
@@ -299,7 +291,7 @@ export interface ScmVerbContext {
 
 /**
  * One method per §4 adapter verb. Each backend (`git-adapter.ts`,
- * `perforce-adapter.ts`, `none-adapter.ts`) implements this interface;
+ * `none-adapter.ts`) implements this interface;
  * methods resolve with the verb's normative `data` shape on success and
  * reject with {@link ScmError} on failure — the CLI layer wraps both into
  * the {@link ScmEnvelope} and exit code.
@@ -317,6 +309,10 @@ export interface ScmBackend {
   publish(ctx: ScmVerbContext): Promise<ScmPublishData>;
   openReview(ctx: ScmVerbContext): Promise<ScmOpenReviewData>;
   isolate(ctx: ScmVerbContext, id: string): Promise<ScmIsolateData>;
-  teardownIsolation(ctx: ScmVerbContext, id: string): Promise<ScmTeardownIsolationData>;
+  teardownIsolation(
+    ctx: ScmVerbContext,
+    id: string,
+    integrationTip?: string,
+  ): Promise<ScmTeardownIsolationData>;
   resetHard(ctx: ScmVerbContext, ref: string): Promise<ScmResetHardData>;
 }
