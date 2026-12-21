@@ -309,6 +309,10 @@ export interface ScmBackend {
   publish(ctx: ScmVerbContext): Promise<ScmPublishData>;
   openReview(ctx: ScmVerbContext): Promise<ScmOpenReviewData>;
   isolate(ctx: ScmVerbContext, id: string): Promise<ScmIsolateData>;
-  teardownIsolation(ctx: ScmVerbContext, id: string): Promise<ScmTeardownIsolationData>;
+  teardownIsolation(
+    ctx: ScmVerbContext,
+    id: string,
+    integrationTip?: string,
+  ): Promise<ScmTeardownIsolationData>;
   resetHard(ctx: ScmVerbContext, ref: string): Promise<ScmResetHardData>;
 }

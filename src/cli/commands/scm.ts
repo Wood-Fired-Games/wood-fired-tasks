@@ -156,7 +156,7 @@ function dispatchVerb(
     case 'isolate':
       return backend.isolate(ctx, requireArg(verb, args, 0, 'id'));
     case 'teardown-isolation':
-      return backend.teardownIsolation(ctx, requireArg(verb, args, 0, 'id'));
+      return backend.teardownIsolation(ctx, requireArg(verb, args, 0, 'id'), args[1]);
     case 'reset-hard':
       return backend.resetHard(ctx, requireArg(verb, args, 0, 'ref'));
     default:
@@ -197,7 +197,7 @@ export const scmCommand = new Command('scm')
       const context = opts.context;
       // Mutable collector shared by reference with `ctx.warnings` (§2.4):
       // `resolveBackend`'s charter/marker conflict notice is pushed directly
-      // below; a backend verb (currently only git's `record()`) may push its
+      // below; a backend verb may push its
       // own via `ctx.warnings` during `dispatchVerb`. Both land in the same
       // array, which becomes the success envelope's `warnings[]` verbatim.
       const warnings: string[] = [];

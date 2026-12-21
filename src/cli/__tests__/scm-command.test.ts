@@ -105,6 +105,23 @@ describe('scm CLI dispatcher — git backend', () => {
     expect(envelope.warnings).toEqual([]);
   });
 
+  it('reports an unactioned legacy teardown with a warning in the CLI envelope', async () => {
+    const { envelope, exitCode } = await runScm('teardown-isolation', 'missing', '--repo', repo);
+    expect(exitCode).toBe(0);
+    expect(envelope).toMatchObject({
+      backend: 'git',
+      data: { tornDown: false },
+      ok: true,
+      warnings: [expect.stringContaining('cannot exclude concurrent writers')],
+    });
+  });
+
+  it('keeps the usage error distinct from a completed retention decision', async () => {
+    const { envelope, exitCode } = await runScm('teardown-isolation', '--repo', repo);
+    expect(exitCode).toBe(2);
+    expect(envelope).toMatchObject({ ok: false, error: { code: 'CONFIG_INVALID' } });
+  });
+
   it('baseline → returns a bare sha id, exit 0', async () => {
     const { envelope, exitCode } = await runScm('baseline', '--repo', repo);
     expect(exitCode).toBe(0);
