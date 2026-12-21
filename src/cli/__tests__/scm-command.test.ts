@@ -290,18 +290,22 @@ describe('scm CLI dispatcher — --charter-scm (task #1550)', () => {
     expect(error.code).toBe('CONFIG_INVALID');
   });
 
-  it('a --charter-scm value failing schema validation → CONFIG_INVALID failure envelope, exit 2', async () => {
+  it.each([
+    ['perforce', /perforce support was retired.*"git" or "none".*--charter-scm/i],
+    ['svn', /--charter-scm failed schema validation/i],
+  ] as const)('rejects a %s --charter-scm backend with exit 2', async (backend, message) => {
     const repo = makeNoneRepo();
     const { envelope, exitCode } = await runScm(
       'detect',
       '--repo',
       repo,
       '--charter-scm',
-      JSON.stringify({ backend: 'perforce' }),
+      JSON.stringify({ backend }),
     );
     expect(exitCode).toBe(2);
     expect(envelope.ok).toBe(false);
     const error = envelope.error as Record<string, unknown>;
     expect(error.code).toBe('CONFIG_INVALID');
+    expect(error.message).toMatch(message);
   });
 });

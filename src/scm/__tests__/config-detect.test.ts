@@ -69,11 +69,22 @@ describe('scm config loader + backend auto-detect (task #1530)', () => {
       expect(loadScmConfig(root)).toEqual({ version: 1, backend: 'git' });
     });
 
-    it('rejects a retired backend even inside a Git repository', () => {
-      writeFileSync(join(root, '.git'), '');
-      writeScmConfig({ version: 1, backend: 'perforce' });
-      expect(() => resolveBackend(root)).toThrow(ScmError);
-    });
+    it.each([
+      ['perforce', /perforce support was retired.*"git" or "none".*scm\.json/i],
+      ['svn', /scm\.json failed schema validation/i],
+    ] as const)(
+      'rejects an explicit %s backend even inside a Git repository',
+      (backend, message) => {
+        writeFileSync(join(root, '.git'), '');
+        writeScmConfig({ version: 1, backend });
+        expect(() => resolveBackend(root)).toThrow(
+          expect.objectContaining({
+            code: 'CONFIG_INVALID',
+            message: expect.stringMatching(message),
+          }),
+        );
+      },
+    );
 
     it('throws CONFIG_INVALID on malformed JSON (never falls through to auto-detect)', () => {
       mkdirSync(join(root, '.tasks'), { recursive: true });

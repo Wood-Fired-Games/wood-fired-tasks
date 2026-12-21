@@ -563,17 +563,17 @@ file shape.
 | tasks scm stage \<files...\> | Stage the given paths |
 | tasks scm record \<message\> | Record (commit) staged changes with `<message>` |
 | tasks scm change-id | Print the current change-id (git SHA / empty for `none`) |
-| tasks scm publish | Publish recorded changes to the remote (push / submit) |
-| tasks scm open-review | Open a review (PR / shelved changelist) |
-| tasks scm isolate \<id\> | Create an isolated working context (branch/stream) for `<id>` |
-| tasks scm teardown-isolation \<id\> | Tear down the isolation created for `<id>` |
+| tasks scm publish | Push Git commits to the remote when publishing is enabled |
+| tasks scm open-review | Open a GitHub pull request when reviews are enabled |
+| tasks scm isolate \<id\> | Report the isolation strategy for `<id>` (platform-managed Git worktree or shared tree) |
+| tasks scm teardown-isolation \<id\> | Complete teardown for `<id>`; the platform manages Git worktree cleanup |
 | tasks scm reset-hard \<ref\> | Hard-reset the working tree to `<ref>` |
 
 **Flags:** `--repo <path>` (default: discovered from cwd) · `--context <key>`
 (scope key namespacing per-run state; default `default`).
 
-**Exit codes:** `0` success · `1` operation failed (push rejected, submit
-conflict) · `2` usage / config error (unknown verb, invalid `.tasks/scm.json`)
+**Exit codes:** `0` success · `1` operation failed (for example, a rejected push)
+· `2` usage / config error (unknown verb, invalid `.tasks/scm.json`)
 · `3` backend unavailable (`git` binary missing) ·
 `4` verb unsupported for this backend/toggle combination · `124` exec timeout.
 

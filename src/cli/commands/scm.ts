@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { Command } from 'commander';
 import { ScmCharterSchema, type ScmCharter } from '../../schemas/scm-charter.schema.js';
+import { rejectRetiredBackend } from '../../scm/config.js';
 import { detectBackend, findRepoRoot, resolveBackend } from '../../scm/detect.js';
 import { gitBackend } from '../../scm/git.js';
 import { noneBackend } from '../../scm/none.js';
@@ -110,6 +111,7 @@ function parseCharterScmOption(raw: string | undefined): ScmCharter | undefined 
     );
   }
 
+  rejectRetiredBackend(parsed, '--charter-scm');
   const result = ScmCharterSchema.safeParse(parsed);
   if (!result.success) {
     throw new ScmError(
