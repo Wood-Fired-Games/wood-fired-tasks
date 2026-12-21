@@ -566,7 +566,7 @@ file shape.
 | tasks scm publish | Push Git commits to the remote when publishing is enabled |
 | tasks scm open-review | Open a GitHub pull request when reviews are enabled |
 | tasks scm isolate \<id\> | Report the isolation strategy for `<id>` (platform-managed Git worktree or shared tree) |
-| tasks scm teardown-isolation \<id\> | Supply the post-integration commit SHA after the ID to reclaim a clean, merged Git worker |
+| tasks scm teardown-isolation \<id\> [integration-tip] | Supply the post-integration commit SHA after the ID to reclaim a clean, merged Git worker |
 | tasks scm reset-hard \<ref\> | Hard-reset the working tree to `<ref>` |
 
 **Flags:** `--repo <path>` (default: discovered from cwd) · `--context <key>`

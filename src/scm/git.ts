@@ -17,7 +17,7 @@
  * §5.2 (platform-worktree constraint).
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { loadScmConfig } from './config.js';
 import { execScm } from './exec.js';
@@ -378,7 +378,14 @@ export class GitBackend implements ScmBackend {
     if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
       return skip('Expected the bare worker dispatch ID.');
     }
-    const path = join(ctx.repo, '.claude', 'worktrees', `agent-${id}`);
+    if (
+      ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'].some(
+        (key) => process.env[key] !== undefined,
+      )
+    ) {
+      return skip('Retained: Git environment overrides the checkout or index.');
+    }
+    const path = join(realpathSync(ctx.repo), '.claude', 'worktrees', `agent-${id}`);
     const branch = `worktree-agent-${id}`;
     const git = (args: string[], cwd = ctx.repo) => execScm('git', args, { cwd });
     const base = await git(['rev-parse', 'HEAD']);
