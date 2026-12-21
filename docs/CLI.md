@@ -724,7 +724,7 @@ Pluggable source-control adapter. Every SCM action funnels through **one** CLI v
 
 ### tasks scm <verb> [args...]
 
-**Verbs:** `detect`, `baseline`, `status`, `changed-files <base>`, `stage <files…>`, `record <message>`, `change-id`, `publish`, `open-review`, `isolate <id>`, `teardown-isolation <id>`, `reset-hard <ref>`.
+**Verbs:** `detect`, `baseline`, `status`, `changed-files <base>`, `stage <files…>`, `record <message>`, `change-id`, `publish`, `open-review`, `isolate <id>`, `teardown-isolation <id> [integration-tip]`, `reset-hard <ref>`.
 
 **Example:**
 

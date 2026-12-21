@@ -17,6 +17,8 @@
  * §5.2 (platform-worktree constraint).
  */
 
+import { existsSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { loadScmConfig } from './config.js';
 import { execScm } from './exec.js';
 import type { ExecScmResult } from './exec.js';
@@ -360,12 +362,74 @@ export class GitBackend implements ScmBackend {
     return { strategy: 'platform-worktree' };
   }
 
-  /**
-   * `teardown-isolation <id>` (§4): git worktrees are platform-managed and this
-   * backend records none of its own (isolate is a no-op), so teardown is a no-op
-   * success — it never sweeps `.claude/worktrees/*` wholesale (§4).
-   */
-  async teardownIsolation(_ctx: ScmVerbContext, _id: string): Promise<ScmTeardownIsolationData> {
+  /** Reclaim one settled dispatch, with the caller's pinned integration checkout HEAD. */
+  async teardownIsolation(
+    ctx: ScmVerbContext,
+    id: string,
+    integrationTip?: string,
+  ): Promise<ScmTeardownIsolationData> {
+    const skip = (reason: string) => {
+      ctx.warnings?.push(reason);
+      return { tornDown: false };
+    };
+    if (!integrationTip || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(integrationTip)) {
+      return skip('No cleanup performed. Supply the integration checkout HEAD after integration.');
+    }
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
+      return skip('Expected the bare worker dispatch ID.');
+    }
+    const path = join(ctx.repo, '.claude', 'worktrees', `agent-${id}`);
+    const branch = `worktree-agent-${id}`;
+    const git = (args: string[], cwd = ctx.repo) => execScm('git', args, { cwd });
+    const base = await git(['rev-parse', 'HEAD']);
+    if (base.code !== 0 || base.stdout.trim() !== integrationTip) {
+      return skip('Integration checkout HEAD differs from the supplied tip.');
+    }
+    const list = await git(['worktree', 'list', '--porcelain', '-z']);
+    // Only linked worktrees, with the exact harness path/branch pair.
+    const entry = list.stdout
+      .split('\0\0')
+      .slice(1)
+      .map((record) => record.split('\0'))
+      .find((fields) => fields[0] === `worktree ${path.split(sep).join('/')}`);
+    if (list.code !== 0 || !entry?.includes(`branch refs/heads/${branch}`)) {
+      return skip('No matching registered worker worktree and branch. Inspect any remaining ref.');
+    }
+    const ancestor = await git([
+      'merge-base',
+      '--is-ancestor',
+      `refs/heads/${branch}`,
+      integrationTip,
+    ]);
+    if (ancestor.code !== 0) return skip('Retained: worker ancestry could not be proved.');
+    const index = await git(['ls-files', '-v', '-z'], path);
+    if (index.code !== 0 || index.stdout.split('\0').some((row) => row && !row.startsWith('H '))) {
+      return skip('Retained: index contains hidden or nonstandard entries.');
+    }
+    const status = await git(
+      [
+        '-c',
+        'core.fsmonitor=false',
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '--ignored',
+        '--untracked-files=all',
+        '--ignore-submodules=none',
+      ],
+      path,
+    );
+    if (status.code !== 0 || status.stdout) {
+      return skip(
+        'Retained: checkout has staged, modified, untracked or ignored files, or status failed.',
+      );
+    }
+    const removed = await git(['worktree', 'remove', '--', path]);
+    if (removed.code !== 0 || existsSync(path))
+      return skip(`Worktree removal incomplete: ${removed.stderr.trim()}`);
+    const deleted = await git(['branch', '-d', '--', branch]);
+    if (deleted.code !== 0)
+      return skip(`Directory removed; branch retained: ${deleted.stderr.trim()}`);
     return { tornDown: true };
   }
 

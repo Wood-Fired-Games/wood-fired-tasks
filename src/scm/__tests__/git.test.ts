@@ -6,7 +6,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -429,11 +429,57 @@ describe('GitBackend — isolate / teardown (§4, §5.2)', () => {
     expect(data).toEqual({ strategy: 'platform-worktree' });
   });
 
-  it('teardown-isolation is a no-op success', async () => {
+  function workerFixture() {
     const repo = makeRepo();
-    const data = await backend.teardownIsolation(ctxFor(repo), 'iso-1');
-    expect(data).toEqual({ tornDown: true });
+    const base = commitFile(repo, 'a.txt', 'base', 'initial');
+    const path = join(repo, '.claude', 'worktrees', 'agent-abc');
+    const branch = 'worktree-agent-abc';
+    git(repo, 'worktree', 'add', '-b', branch, path, base);
+    const ctx = { repo, context: 'default', warnings: [] as string[] };
+    return { repo, path, branch, ctx, base };
+  }
+
+  it('reclaims an integrated worker directory, registration and branch only once', async () => {
+    const { repo, path, branch, ctx } = workerFixture();
+    commitFile(path, 'result', 'worker result', 'worker contribution');
+    git(repo, 'merge', '--ff-only', branch);
+    const tip = git(repo, 'rev-parse', 'HEAD');
+    expect(await backend.teardownIsolation(ctx, 'abc', tip)).toEqual({ tornDown: true });
+    expect(existsSync(path)).toBe(false);
+    expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain(path);
+    expect(git(repo, 'branch', '--list', branch)).toBe('');
+    expect(readFileSync(join(repo, 'result'), 'utf8')).toBe('worker result');
+    expect(await backend.teardownIsolation(ctx, 'abc', tip)).toEqual({ tornDown: false });
+    expect(ctx.warnings).toHaveLength(1);
   });
+
+  it.each(['staged', 'untracked', 'ignored', 'unmerged', 'locked', 'missing tip', 'wrong ID'])(
+    'retains the directory and branch for %s',
+    async (control) => {
+      const { repo, path, branch, ctx, base } = workerFixture();
+      const file = join(path, 'unique');
+      if (['staged', 'untracked', 'ignored'].includes(control))
+        writeFileSync(file, 'unique content');
+      if (control === 'staged') {
+        git(path, 'add', 'unique');
+        rmSync(file); // Only the index still holds this version.
+      }
+      if (control === 'ignored') writeFileSync(join(repo, '.git', 'info', 'exclude'), 'unique\n');
+      if (control === 'unmerged') commitFile(path, 'unique', 'unique content', 'worker only');
+      if (control === 'locked') git(repo, 'worktree', 'lock', path);
+
+      const id = control === 'wrong ID' ? 'unknown' : 'abc';
+      const tip = control === 'missing tip' ? undefined : base;
+      expect(await backend.teardownIsolation(ctx, id, tip)).toEqual({ tornDown: false });
+      expect(ctx.warnings).toHaveLength(1);
+      expect(existsSync(path)).toBe(true);
+      expect(git(path, 'branch', '--show-current')).toBe(branch);
+      if (control === 'staged') expect(git(path, 'show', ':unique')).toBe('unique content');
+      if (['untracked', 'ignored', 'unmerged'].includes(control)) {
+        expect(readFileSync(file, 'utf8')).toBe('unique content');
+      }
+    },
+  );
 });
 
 describe('GitBackend — reset-hard (§4)', () => {

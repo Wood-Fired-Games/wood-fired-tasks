@@ -105,6 +105,16 @@ describe('scm CLI dispatcher — git backend', () => {
     expect(envelope.warnings).toEqual([]);
   });
 
+  it('reports an unactioned legacy teardown with a warning in the CLI envelope', async () => {
+    const { envelope, exitCode } = await runScm('teardown-isolation', 'missing', '--repo', repo);
+    expect(exitCode).toBe(0);
+    expect(envelope).toMatchObject({
+      backend: 'git',
+      data: { tornDown: false },
+      warnings: [expect.stringContaining('integration checkout HEAD')],
+    });
+  });
+
   it('baseline → returns a bare sha id, exit 0', async () => {
     const { envelope, exitCode } = await runScm('baseline', '--repo', repo);
     expect(exitCode).toBe(0);
