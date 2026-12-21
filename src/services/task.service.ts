@@ -44,6 +44,8 @@ import { DEFAULT_CLAIM_TTL_MINUTES } from './claim-release.service.js';
 import { validateVerificationEvidence } from './evidence-validation.js';
 import type Database from '../db/driver.js';
 import { config } from '../config/env.js';
+import { validateTaskHierarchy, validateTaskDeletion } from './task-hierarchy.js';
+import { runMutationTransaction } from './mutation-transaction.js';
 
 /**
  * Sanitized message surfaced to clients when the FTS5 search expression
@@ -485,6 +487,15 @@ export class TaskService {
    * Tasks always start with status 'open' regardless of input
    */
   createTask(input: unknown): Task & { tags: string[] } {
+    return this.runInTransaction(() => this.createTaskInTransaction(input));
+  }
+
+  /** Supported synchronous bulk scope: notifications wait for its outer commit. */
+  runInTransaction<T>(work: () => T): T {
+    return runMutationTransaction(this.taskRepo, work);
+  }
+
+  private createTaskInTransaction(input: unknown): Task & { tags: string[] } {
     // Validate input
     const result = CreateTaskSchema.safeParse(input);
     if (!result.success) {
@@ -531,18 +542,11 @@ export class TaskService {
     // (A subtask's parent must be in the same project, so this covers both.)
     this.assertProjectWritable(result.data.project_id);
 
-    // Validate parent_task_id if provided
-    if (result.data.parent_task_id) {
-      const parentTask = this.taskRepo.findById(result.data.parent_task_id);
-      if (!parentTask) {
-        throw new BusinessError(`Parent task with id ${result.data.parent_task_id} does not exist`);
-      }
-
-      // Ensure parent task is in the same project
-      if (parentTask.project_id !== result.data.project_id) {
-        throw new BusinessError('Parent task must be in the same project');
-      }
-    }
+    validateTaskHierarchy(
+      this.taskRepo,
+      result.data.project_id,
+      result.data.parent_task_id ?? null,
+    );
 
     // Create task with status forced to 'open'.
     //
@@ -613,6 +617,10 @@ export class TaskService {
     } else {
       task = this.taskRepo.create(createDto, result.data.tags);
     }
+
+    // A newly allocated id can already have dangling legacy children. Check
+    // the resulting graph before commit; a refusal rolls back the insert too.
+    validateTaskHierarchy(this.taskRepo, task.project_id, task.parent_task_id, task.id);
 
     // Guaranteed-task-sizing (design §2/§3, #989): the core guarantee — every
     // new task is immediately routable by `ModelPolicy.byCategory`. A create
@@ -777,6 +785,15 @@ export class TaskService {
     source: 'user' | 'workflow' = 'user',
     callerId?: string | number | null,
   ): Task & { tags: string[] } {
+    return this.runInTransaction(() => this.updateTaskInTransaction(id, input, source, callerId));
+  }
+
+  private updateTaskInTransaction(
+    id: number,
+    input: unknown,
+    source: 'user' | 'workflow',
+    callerId?: string | number | null,
+  ): Task & { tags: string[] } {
     // Validate input
     const result = UpdateTaskSchema.safeParse(input);
     if (!result.success) {
@@ -818,6 +835,15 @@ export class TaskService {
     // engine checks `isProjectArchived` first and skips such a target; this
     // guard is the backstop, not the mechanism.
     this.assertProjectWritable(existing.project_id);
+
+    validateTaskHierarchy(
+      this.taskRepo,
+      existing.project_id,
+      result.data.parent_task_id === undefined
+        ? existing.parent_task_id
+        : result.data.parent_task_id,
+      id,
+    );
 
     // task #608 (PIECE A) / #1624 (M2 audit finding): server-side
     // anti-fabrication validation of verification_evidence, gated behind
@@ -1068,6 +1094,10 @@ export class TaskService {
    * Delete task
    */
   deleteTask(id: number): void {
+    this.runInTransaction(() => this.deleteTaskInTransaction(id));
+  }
+
+  private deleteTaskInTransaction(id: number): void {
     // Verify task exists
     const existing = this.taskRepo.findById(id);
     if (!existing) {
@@ -1076,15 +1106,16 @@ export class TaskService {
     // Archived project state: tasks of a frozen project cannot be deleted.
     this.assertProjectWritable(existing.project_id);
 
-    // Emit task.deleted event BEFORE deletion so consumers can still query related entities
+    validateTaskDeletion(this.taskRepo, existing);
+    this.taskRepo.delete(id);
+
+    // Deliver the captured row only after successful deletion and commit.
     eventBus.emit('task.deleted', {
       eventType: 'task.deleted',
       timestamp: new Date().toISOString(),
       data: existing,
       metadata: { source: 'user' },
     });
-
-    this.taskRepo.delete(id);
   }
 
   /**
@@ -1133,6 +1164,17 @@ export class TaskService {
     taskId: number,
     assignee: string,
     source: 'user' | 'workflow' = 'user',
+    assigneeUserId?: number | null,
+  ): Task & { tags: string[] } {
+    return this.runInTransaction(() =>
+      this.claimTaskInTransaction(taskId, assignee, source, assigneeUserId),
+    );
+  }
+
+  private claimTaskInTransaction(
+    taskId: number,
+    assignee: string,
+    source: 'user' | 'workflow',
     assigneeUserId?: number | null,
   ): Task & { tags: string[] } {
     // Phase 31 (Plan 31-01): the trailing `assigneeUserId` mirrors the

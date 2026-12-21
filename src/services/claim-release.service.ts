@@ -1,6 +1,7 @@
 import type Database from '../db/driver.js';
 import { eventBus } from '../events/event-bus.js';
 import type { Task } from '../types/task.js';
+import { assertStandaloneMutation } from './mutation-transaction.js';
 
 /**
  * Default claim TTL in minutes. A claimed `in_progress` task with no
@@ -53,6 +54,7 @@ export class ClaimReleaseService {
    * clear claimed_at, increment version.
    */
   releaseClaim(taskId: number): boolean {
+    assertStandaloneMutation(this.db.inTransaction);
     const info = this.db
       .prepare(
         `UPDATE tasks
@@ -69,6 +71,7 @@ export class ClaimReleaseService {
    * Returns count of released claims.
    */
   sweep(): number {
+    assertStandaloneMutation(this.db.inTransaction);
     const stale = this.findStaleClaims();
     let released = 0;
     for (const claim of stale) {

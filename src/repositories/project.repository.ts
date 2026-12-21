@@ -1,4 +1,5 @@
 import type Database from '../db/driver.js';
+import { getMutationReceiptStore, type MutationReceiptStore } from '../db/mutation-receipts.js';
 import { ModelPolicySchema } from '../schemas/model-policy.schema.js';
 import { StoredScmCharterSchema } from '../schemas/scm-charter.schema.js';
 import type {
@@ -10,7 +11,12 @@ import type {
   StoredScmCharter,
 } from '../types/task.js';
 import { DEFAULT_PAGE_LIMIT, DEFAULT_PAGE_OFFSET, MAX_PAGE_LIMIT } from '../types/task.js';
-import type { IProjectRepository, PaginationOptions, ProjectArchiveResult } from './interfaces.js';
+import type {
+  IProjectRepository,
+  PaginationOptions,
+  ProjectArchiveResult,
+  TaskHierarchyNode,
+} from './interfaces.js';
 import { mapRow, mapRows } from './row-mapper.js';
 import type { SqlParams } from './types.js';
 import { parseJsonColumn } from '../utils/parse-json-column.js';
@@ -285,6 +291,43 @@ export class ProjectRepository implements IProjectRepository {
       throw new Error(`Project with id ${id} not found`);
     }
     return project;
+  }
+
+  get transactionKey(): object {
+    return this.db;
+  }
+
+  get inTransaction(): boolean {
+    return this.db.inTransaction;
+  }
+
+  get mutationReceipts(): MutationReceiptStore {
+    return getMutationReceiptStore(this.db);
+  }
+
+  runInTransaction<T>(work: () => T): T {
+    return this.db.transaction(work).immediate();
+  }
+
+  findTaskHierarchy(projectId: number, limit: number): TaskHierarchyNode[] {
+    return mapRows<TaskHierarchyNode>(
+      this.db.prepare(
+        'SELECT id, project_id, parent_task_id FROM tasks WHERE project_id = ? ORDER BY id LIMIT ?',
+      ),
+      projectId,
+      limit,
+    );
+  }
+
+  hasCrossProjectTaskChildren(projectId: number): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM tasks child JOIN tasks parent ON parent.id = child.parent_task_id
+       WHERE parent.project_id = ? AND child.project_id != ? LIMIT 1`,
+        )
+        .get(projectId, projectId) !== undefined
+    );
   }
 
   delete(id: number): void {

@@ -514,6 +514,28 @@ This matters because the `blocked → open` auto-unblock only fires off a
 dependency edge — a blocked task with no edge is a dead end that
 `check_health` flags as a `blocked-without-edge` warning.
 
+**Parent links (WFT 3034):** create and update share transactional hierarchy
+validation. Update validates against the stored project, retains an omitted
+parent, and clears an explicit `null`. Parents must exist in the same project
+and have an acyclic, terminating ancestor path (at most 100 parent links).
+Valid reparenting preserves children and validates the deepest retained descendant
+against the same 100-link limit, across all pages; retained subtrees are limited to
+10,000 tasks. Create also checks children attached to its allocated id before commit.
+No project-move field is added and unknown-field handling is unchanged. Task and
+project deletion validate their complete cascades before writing, refusing invalid
+or oversized trees without automatic repair. Failed mutations publish no change;
+notifications wait for the managed outer commit and deletion carries captured
+payloads. Internal bulk callers use synchronous `TaskService.runInTransaction`;
+unmanaged outer SQL/event scopes and async callbacks fail closed. Intermediate SQL
+savepoints inside a managed scope preserve commit-only delivery even when their
+rollback is caught by the outer caller. Existing security attempt auditing is
+unchanged. See [REST task updates](API.md#put-apiv1tasksid) for the shared rules.
+
+Claims and renewals share commit-bound `task.claimed` delivery. Receipt-backed
+changes that survive an inner event-buffer error still notify after outer commit.
+Other project lifecycle methods and TTL claim release/sweep require standalone
+scopes; composed calls are refused before mutation. Standalone behavior is unchanged.
+
 **Auto job-size recompute on minutes change (guaranteed-task-sizing, #991).**
 When an `update_task` changes `estimated_minutes` AND the task's persisted
 `wsjf_source.jobSize` is still `'auto'`, the server recomputes the Job Size via

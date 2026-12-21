@@ -1,4 +1,5 @@
 import type Database from '../db/driver.js';
+import { getMutationReceiptStore, type MutationReceiptStore } from '../db/mutation-receipts.js';
 import type {
   Task,
   CreateTaskDTO,
@@ -15,7 +16,12 @@ import {
   NON_TERMINAL_TASK_STATUSES,
 } from '../types/task.js';
 import type { Fib, WsjfSource } from '../types/wsjf.js';
-import type { ITaskRepository, CompletionRangeFilters, PaginationOptions } from './interfaces.js';
+import type {
+  ITaskRepository,
+  CompletionRangeFilters,
+  PaginationOptions,
+  TaskHierarchyNode,
+} from './interfaces.js';
 import { FtsSyntaxError, isSqliteFtsSyntaxError } from './errors.js';
 import { mapRow, mapRows } from './row-mapper.js';
 import type { SqlParams } from './types.js';
@@ -542,6 +548,41 @@ export class TaskRepository implements ITaskRepository {
       )
       .all() as Array<{ id: number; estimated_minutes: number | null }>;
     return rows;
+  }
+
+  runInTransaction<T>(work: () => T): T {
+    return this.db.transaction(work).immediate();
+  }
+
+  get transactionKey(): object {
+    return this.db;
+  }
+
+  get inTransaction(): boolean {
+    return this.db.inTransaction;
+  }
+
+  get mutationReceipts(): MutationReceiptStore {
+    return getMutationReceiptStore(this.db);
+  }
+
+  findHierarchyNode(id: number): TaskHierarchyNode | null {
+    return (
+      mapRow<TaskHierarchyNode>(
+        this.db.prepare('SELECT id, project_id, parent_task_id FROM tasks WHERE id = ?'),
+        id,
+      ) ?? null
+    );
+  }
+
+  findHierarchyChildren(parentId: number, limit: number): TaskHierarchyNode[] {
+    return mapRows<TaskHierarchyNode>(
+      this.db.prepare(
+        'SELECT id, project_id, parent_task_id FROM tasks WHERE parent_task_id = ? ORDER BY id LIMIT ?',
+      ),
+      parentId,
+      limit,
+    );
   }
 
   delete(id: number): void {

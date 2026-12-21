@@ -8,6 +8,30 @@ import type { App } from '../../index.js';
 import type { Task } from '../../types/task.js';
 import type { TaskEvent } from '../../events/types.js';
 
+/** Legacy data fixtures only; every caller owns a disposable in-memory app. */
+function seedLegacyParent(app: App, childId: number, parentId: number): void {
+  app.db.prepare('UPDATE tasks SET parent_task_id = ? WHERE id = ?').run(parentId, childId);
+}
+
+function seedLegacyCompletion(app: App, taskId: number, emit = false): void {
+  app.db.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").run(taskId);
+  if (emit) {
+    const task = app.taskService.getTask(taskId);
+    eventBus.emit('task.updated', {
+      eventType: 'task.updated',
+      timestamp: new Date().toISOString(),
+      data: task,
+      metadata: { source: 'user' },
+    });
+    eventBus.emit('task.status_changed', {
+      eventType: 'task.status_changed',
+      timestamp: new Date().toISOString(),
+      data: task,
+      metadata: { source: 'user', from: 'in_progress', to: 'done' },
+    });
+  }
+}
+
 /**
  * Archived project state × workflow cascade.
  *
@@ -122,18 +146,17 @@ describe('WorkflowEngine: cascade that reaches into an archived project', () => 
   });
 
   it('a parent in an archived project is not auto-completed, and the live unblock in the same cascade still commits', () => {
-    // A subtask is created in its parent's project, but an update can re-parent
-    // a task across projects — the one way a parent write crosses projects.
+    // Legacy cross-project links are seeded directly: service writes now refuse
+    // this shape. An already-produced legacy event must still skip the archive.
     const archivedParent = createTask('Parent in the other project', archivedProjectId);
     const child = createTask('Child', liveProjectId);
-    app.taskService.updateTask(child.id, { parent_task_id: archivedParent.id });
+    seedLegacyParent(app, child.id, archivedParent.id);
     const liveDependent = createTask('Live dependent', liveProjectId);
     block(child.id, liveDependent.id);
     forceArchive(archivedProjectId);
     const before = app.taskService.getTask(archivedParent.id);
 
-    app.taskService.updateTask(child.id, { status: 'in_progress' });
-    app.taskService.updateTask(child.id, { status: 'done' });
+    seedLegacyCompletion(app, child.id, true);
 
     expect(status(child.id)).toBe('done');
     expect(status(liveDependent.id)).toBe('open');
@@ -146,7 +169,7 @@ describe('WorkflowEngine: cascade that reaches into an archived project', () => 
     // parent to auto-complete, both in the archived project.
     const archivedParent = createTask('Parent in the other project', archivedProjectId);
     const blocker = createTask('Blocker', liveProjectId);
-    app.taskService.updateTask(blocker.id, { parent_task_id: archivedParent.id });
+    seedLegacyParent(app, blocker.id, archivedParent.id);
     const archivedDependent = createTask('Archived dependent', archivedProjectId);
     block(blocker.id, archivedDependent.id);
     forceArchive(archivedProjectId);
@@ -157,8 +180,7 @@ describe('WorkflowEngine: cascade that reaches into an archived project', () => 
         seen.push(`${type}:${e.data.id}`);
       }),
     );
-    app.taskService.updateTask(blocker.id, { status: 'in_progress' });
-    app.taskService.updateTask(blocker.id, { status: 'done' });
+    seedLegacyCompletion(app, blocker.id, true);
     for (const unsub of unsubs) unsub();
 
     // The blocker's own events are there, so both subscriptions are live.
@@ -268,21 +290,21 @@ describe('WorkflowEngine: unarchive re-evaluates the project', () => {
   });
 
   it('auto-completes a parent in the unarchived project whose children are all done', () => {
-    // The child lives in a live project (re-parented across projects), so it
-    // can finish while the parent's project is archived.
+    // Seed previously completed children while frozen, without a status event;
+    // unarchive must re-evaluate the valid same-project hierarchy.
     const openParent = createTask('Open parent', archivedProjectId);
     const startedParent = createTask('Started parent', archivedProjectId);
     app.taskService.updateTask(startedParent.id, { status: 'in_progress' });
-    const childOne = createTask('Child one', liveProjectId);
-    const childTwo = createTask('Child two', liveProjectId);
+    const childOne = createTask('Child one', archivedProjectId);
+    const childTwo = createTask('Child two', archivedProjectId);
     app.taskService.updateTask(childOne.id, { parent_task_id: openParent.id });
     app.taskService.updateTask(childTwo.id, { parent_task_id: startedParent.id });
     // Completing the parent must run the normal cascade from there on.
     const downstream = createTask('Blocked by the open parent', archivedProjectId);
     block(openParent.id, downstream.id);
     forceArchive();
-    finish(childOne.id);
-    finish(childTwo.id);
+    seedLegacyCompletion(app, childOne.id);
+    seedLegacyCompletion(app, childTwo.id);
     expect(status(openParent.id)).toBe('open');
     expect(status(startedParent.id)).toBe('in_progress');
 
@@ -304,13 +326,13 @@ describe('WorkflowEngine: unarchive re-evaluates the project', () => {
     block(doneBlocker.id, dependent.id);
     app.dependencyService.addDependency({ task_id: openBlocker.id, blocks_task_id: dependent.id });
     const parent = createTask('Parent', archivedProjectId);
-    const doneChild = createTask('Done child', liveProjectId);
-    const openChild = createTask('Open child', liveProjectId);
+    const doneChild = createTask('Done child', archivedProjectId);
+    const openChild = createTask('Open child', archivedProjectId);
     app.taskService.updateTask(doneChild.id, { parent_task_id: parent.id });
     app.taskService.updateTask(openChild.id, { parent_task_id: parent.id });
     forceArchive();
     finish(doneBlocker.id);
-    finish(doneChild.id);
+    seedLegacyCompletion(app, doneChild.id);
     const dependentBefore = app.taskService.getTask(dependent.id);
     const parentBefore = app.taskService.getTask(parent.id);
 
@@ -331,11 +353,11 @@ describe('WorkflowEngine: unarchive re-evaluates the project', () => {
     app.taskService.updateTask(blockedByHand.id, { status: 'blocked' });
     const blockedParent = createTask('Blocked parent', archivedProjectId);
     app.taskService.updateTask(blockedParent.id, { status: 'blocked' });
-    const child = createTask('Child', liveProjectId);
+    const child = createTask('Child', archivedProjectId);
     app.taskService.updateTask(child.id, { parent_task_id: blockedParent.id });
     const plain = createTask('Plain', archivedProjectId);
     forceArchive();
-    finish(child.id);
+    seedLegacyCompletion(app, child.id);
     const ids = [blockedByHand.id, blockedParent.id, plain.id];
     const before = ids.map((id) => app.taskService.getTask(id));
 

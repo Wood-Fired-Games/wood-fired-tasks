@@ -346,7 +346,7 @@ describe('ProjectService', () => {
       emitSpy.mockRestore();
     });
 
-    it('deleteProject emits project.deleted event BEFORE deletion', () => {
+    it('deleteProject emits project.deleted with the captured project after successful deletion', () => {
       const project = projectService.createProject({
         name: 'To Delete',
         description: 'Will be deleted',
