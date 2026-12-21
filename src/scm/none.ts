@@ -155,7 +155,11 @@ function compileIgnoreGlob(pattern: string): (relPath: string) => boolean {
   if (dirOnly) {
     // Directory pattern: an ANCESTOR segment matching means the file is inside
     // the ignored dir. (Every part except the last is an ancestor dir.)
-    return (relPath) => relPath.split('/').slice(0, -1).some((p) => segRe.test(p));
+    return (relPath) =>
+      relPath
+        .split('/')
+        .slice(0, -1)
+        .some((p) => segRe.test(p));
   }
   return (relPath) => relPath.split('/').some((p) => segRe.test(p));
 }
