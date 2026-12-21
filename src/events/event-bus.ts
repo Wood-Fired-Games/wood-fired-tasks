@@ -33,8 +33,9 @@ interface BufferedEvent {
  *
  * Transactional buffering: {@link runInTransaction} captures every emit fired
  * during the wrapped function into a per-call buffer. On successful return the
- * buffer is flushed to all normal subscribers; on throw the buffer is
- * discarded. Subscribers registered with `ignoreTransaction: true` bypass the
+ * buffer is flushed to all normal subscribers. On throw, unreceipted events
+ * are discarded; SQL-receipted events follow their actual commit outcome.
+ * Subscribers registered with `ignoreTransaction: true` bypass the
  * buffer and fire synchronously on emit (needed so the WorkflowEngine can
  * drive cascade recursion inside the transaction).
  */
@@ -98,9 +99,9 @@ export class EventBus<Events extends Record<string, unknown>> {
 
   /**
    * Run `fn` with a transactional emit buffer active. Events emitted inside
-   * `fn` are queued and only delivered to non-bypass subscribers if `fn`
-   * returns normally. If `fn` throws, the buffer is discarded — no phantom
-   * events leak to SSE/Slack/MCP for work that the database did not commit.
+   * `fn` are queued until the outer buffer completes. Plain events require a
+   * successful frame; receipt-backed events follow SQL commit even if an
+   * event-only frame throws. Rolled-back SQL never reaches SSE/Slack/MCP.
    *
    * Nested transactions merge their buffer into the parent buffer on commit,
    * so the outermost {@link runInTransaction} call is the only one that
@@ -121,18 +122,21 @@ export class EventBus<Events extends Record<string, unknown>> {
     } finally {
       // Pop our buffer off the stack regardless of outcome.
       const popped = this.bufferStack.pop();
-      if (!threw && popped) {
+      if (popped) {
         // A SQL savepoint may roll back after its service scope returned.
         // Retain each nested receipt check until the true outer commit.
         if (isCommitted) {
           for (const entry of popped) entry.commitChecks.push(isCommitted);
         }
+        // An event-only frame can fail without rolling back SQL. Preserve
+        // receipted changes for the outer commit check; discard plain emits.
+        const pending = threw ? popped.filter((entry) => entry.commitChecks.length > 0) : popped;
         if (this.bufferStack.length > 0) {
           // Nested transaction committing — defer to the parent's buffer.
           // length > 0 guarded above, so the parent buffer is present.
           const parent = this.bufferStack[this.bufferStack.length - 1];
           if (parent === undefined) throw new Error('event-bus: parent buffer missing');
-          for (const entry of popped) parent.push(entry);
+          for (const entry of pending) parent.push(entry);
         } else {
           // Outermost transaction committing — flush to live subscribers
           // EXCLUDING bypass handlers (they already received each event
@@ -141,7 +145,7 @@ export class EventBus<Events extends Record<string, unknown>> {
           // cascadeDepth has reset to 0, retriggering an unbounded cascade
           // that bypasses the depth guard — exactly the bug the
           // workflow-engine.test.ts "cascade depth limit" case guards).
-          for (const entry of popped) {
+          for (const entry of pending) {
             try {
               if (!entry.commitChecks.every((check) => check())) continue;
             } catch (error) {
@@ -164,7 +168,7 @@ export class EventBus<Events extends Record<string, unknown>> {
           }
         }
       }
-      // If `threw`, popped buffer is intentionally dropped on the floor.
+      // Receipt checks decide SQL outcome independently of event-only errors.
     }
   }
 

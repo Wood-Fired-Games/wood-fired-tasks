@@ -6,6 +6,13 @@ import { BusinessError } from './errors.js';
 // nested service calls share the outer event buffer and use SQL savepoints.
 const ownedConnections = new Map<object, Set<string>>();
 
+/** Other emitters retain standalone semantics and reject unsupported batches. */
+export function assertStandaloneMutation(inTransaction: boolean): void {
+  if (inTransaction || eventBus.inTransaction) {
+    throw new BusinessError('This mutation does not support composed transaction scopes');
+  }
+}
+
 export function runMutationTransaction<T>(repository: IMutationRepository, work: () => T): T {
   if (work.constructor.name === 'AsyncFunction') {
     throw new BusinessError('Mutation transaction callbacks must be synchronous');

@@ -531,6 +531,11 @@ savepoints inside a managed scope preserve commit-only delivery even when their
 rollback is caught by the outer caller. Existing security attempt auditing is
 unchanged. See [REST task updates](API.md#put-apiv1tasksid) for the shared rules.
 
+Claims and renewals share commit-bound `task.claimed` delivery. Receipt-backed
+changes that survive an inner event-buffer error still notify after outer commit.
+Other project lifecycle methods and TTL claim release/sweep require standalone
+scopes; composed calls are refused before mutation. Standalone behavior is unchanged.
+
 **Auto job-size recompute on minutes change (guaranteed-task-sizing, #991).**
 When an `update_task` changes `estimated_minutes` AND the task's persisted
 `wsjf_source.jobSize` is still `'auto'`, the server recomputes the Job Size via

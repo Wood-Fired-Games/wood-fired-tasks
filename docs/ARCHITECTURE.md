@@ -79,15 +79,15 @@ REST API. Remote MCP (`src/mcp/remote/`) is the same pattern. Local MCP
 2. `TaskService` validates the resulting hierarchy against the stored project,
    including deepest retained descendants and newly allocated ids on create.
    Create forces `status='open'`; no project-move operation is exposed.
-3. Internal bulk callers use synchronous `TaskService.runInTransaction`; nested
-   calls use same-connection savepoints. Unmanaged outer transactions refuse
-   before writing. Task, tag, dependency and WSJF writes roll back together;
+3. Synchronous `TaskService.runInTransaction` owns bulk writes and savepoints;
+   unowned outer scopes refuse. Task/tag/dependency/WSJF writes roll back together.
+   Other project lifecycle writes and TTL release require standalone scopes.
    FTS5 triggers keep `tasks_fts` in sync. See [API limits](API.md#put-apiv1tasksid).
 4. `eventBus` buffers changes until the managed outer commit, discarding them
    on rollback. Task/project deletion validates complete cascades first and
    publishes captured task/project payloads only after successful commit.
-   Connection-local TEMP receipts also discard events from intermediate SQL
-   savepoints rolled back later; no persisted schema or migration is added.
+   Connection-local TEMP receipts retain only committed SQL events, including
+   nested event-buffer errors or later savepoint rollbacks; no migration is added.
 5. If `status` changed, `TaskService.updateTask` also emits
    `task.status_changed` with `{ from, to, source }` in `metadata`. The
    `WorkflowEngine` may cascade further updates (see below).
@@ -182,7 +182,7 @@ in [docs/MCP.md](MCP.md), [docs/API.md](API.md), [docs/CLI.md](CLI.md).
 
 - Acquire (`TaskService.claimTask`): validates task exists, status `open`, no
   assignee; `TaskRepository.claimTask` does an atomic CAS (`BEGIN IMMEDIATE` +
-  version bump); emits `task.claimed`. REST `POST /:id/claim` honours
+  version bump); emits `task.claimed` after outer commit. REST `POST /:id/claim` honours
   `X-Idempotency-Key` (8-128 chars, `[A-Za-z0-9_-]`), cached 24 h.
 - Renew (task #1003): a same-assignee claim of a held `in_progress` task
   refreshes `claimed_at` (restarting the TTL) and re-emits `task.claimed`;

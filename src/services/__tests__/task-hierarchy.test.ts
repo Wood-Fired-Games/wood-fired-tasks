@@ -10,6 +10,7 @@ import { WsjfHistoryRepository } from '../../repositories/wsjf-history.repositor
 import { TaskService } from '../task.service.js';
 import { ProjectService } from '../project.service.js';
 import { DependencyService } from '../dependency.service.js';
+import { ClaimReleaseService } from '../claim-release.service.js';
 import { BusinessError } from '../errors.js';
 import { MAX_TASK_HIERARCHY_DEPTH, MAX_TASK_DELETE_NODES } from '../task-hierarchy.js';
 import { createReparentFixture } from './task-hierarchy.fixtures.js';
@@ -72,6 +73,12 @@ describe('task hierarchy invariants (WFT 3034)', () => {
       'task.updated',
       'task.status_changed',
       'task.deleted',
+      'task.claimed',
+      'task.claim_released',
+      'project.created',
+      'project.updated',
+      'project.archived',
+      'project.unarchived',
       'project.deleted',
     ] as const) {
       unsubscribe.push(eventBus.subscribe(name, (event) => received.push(event)));
@@ -393,6 +400,203 @@ describe('task hierarchy invariants (WFT 3034)', () => {
       expect(db.prepare('SELECT COUNT(*) AS count FROM temp.wft_mutation_receipts').get()).toEqual({
         count: 0,
       });
+    },
+  );
+
+  it('retains a persisted create when an inner event-only buffer throws and outer work commits', () => {
+    const events = captureChanges();
+    service.runInTransaction(() => {
+      create('Before event-only failure');
+      try {
+        eventBus.runInTransaction(() => {
+          create('Persisted inner create');
+          throw new Error('Event-only failure');
+        });
+      } catch (error) {
+        expect((error as Error).message).toBe('Event-only failure');
+      }
+      create('After event-only failure');
+      expect(events).toEqual([]);
+    });
+    expect(tasks.findByFilters({ project_id: projectId })).toHaveLength(3);
+    expect(events).toEqual([
+      expect.objectContaining({
+        eventType: 'task.created',
+        data: expect.objectContaining({ title: 'Before event-only failure' }),
+      }),
+      expect.objectContaining({
+        eventType: 'task.created',
+        data: expect.objectContaining({ title: 'Persisted inner create' }),
+      }),
+      expect.objectContaining({
+        eventType: 'task.created',
+        data: expect.objectContaining({ title: 'After event-only failure' }),
+      }),
+    ]);
+  });
+
+  it.each(['claim', 'renewal'] as const)(
+    'binds %s notifications to SQL outcome with a live committed observer control',
+    (operation) => {
+      const task = create('Claim scope target');
+      if (operation === 'renewal') {
+        service.claimTask(task.id, 'holder');
+        db.prepare(
+          "UPDATE tasks SET claimed_at = '2000-01-01 00:00:00', updated_at = '2000-01-01 00:00:00' WHERE id = ?",
+        ).run(task.id);
+      }
+      const before = tasks.findById(task.id);
+      const claimed: unknown[] = [];
+      // Deliberately subscribe to task.claimed itself, after fixture setup.
+      unsubscribe.push(
+        eventBus.subscribe('task.claimed', (event) =>
+          claimed.push({ event, inTransaction: db.inTransaction }),
+        ),
+      );
+      expectAtomicRefusal(
+        () => db.transaction(() => service.claimTask(task.id, 'holder'))(),
+        'managed outer transaction',
+      );
+      expect(claimed).toEqual([]);
+
+      service.runInTransaction(() => {
+        create('Surviving claim outer work');
+        try {
+          db.transaction(() => {
+            service.claimTask(task.id, 'holder');
+            throw new Error('Claim savepoint rollback');
+          })();
+        } catch (error) {
+          expect((error as Error).message).toBe('Claim savepoint rollback');
+        }
+        expect(tasks.findById(task.id)).toEqual(before);
+        expect(claimed).toEqual([]);
+      });
+      expect(tasks.findById(task.id)).toEqual(before);
+      expect(claimed).toEqual([]);
+
+      service.runInTransaction(() => {
+        db.transaction(() => service.claimTask(task.id, 'holder'))();
+        expect(claimed).toEqual([]);
+      });
+      expect(claimed).toEqual([
+        {
+          event: expect.objectContaining({
+            eventType: 'task.claimed',
+            data: expect.objectContaining({
+              id: task.id,
+              status: 'in_progress',
+              assignee: 'holder',
+            }),
+          }),
+          inTransaction: false,
+        },
+      ]);
+      const after = tasks.findById(task.id);
+      expect(after?.version).toBe((before?.version ?? 0) + 1);
+      expect(after?.claimed_at).not.toBe(before?.claimed_at);
+    },
+  );
+
+  it('binds status and update notifications to rollback and event-only failure outcomes', () => {
+    const task = create('Status scope target');
+    const before = tasks.findById(task.id);
+    const updated: unknown[] = [];
+    const statuses: unknown[] = [];
+    unsubscribe.push(
+      eventBus.subscribe('task.updated', (event) =>
+        updated.push({ event, inTransaction: db.inTransaction }),
+      ),
+    );
+    unsubscribe.push(
+      eventBus.subscribe('task.status_changed', (event) =>
+        statuses.push({ event, inTransaction: db.inTransaction }),
+      ),
+    );
+    service.runInTransaction(() => {
+      try {
+        db.transaction(() => {
+          service.updateTask(task.id, { status: 'in_progress' });
+          throw new Error('Status savepoint rollback');
+        })();
+      } catch (error) {
+        expect((error as Error).message).toBe('Status savepoint rollback');
+      }
+      create('Surviving status outer work');
+    });
+    expect(tasks.findById(task.id)).toEqual(before);
+    expect(updated).toEqual([]);
+    expect(statuses).toEqual([]);
+    service.runInTransaction(() => {
+      try {
+        eventBus.runInTransaction(() => {
+          service.updateTask(task.id, { status: 'in_progress' });
+          throw new Error('Event-only status failure');
+        });
+      } catch (error) {
+        expect((error as Error).message).toBe('Event-only status failure');
+      }
+      expect(updated).toEqual([]);
+      expect(statuses).toEqual([]);
+    });
+    expect(tasks.findById(task.id)?.status).toBe('in_progress');
+    expect(updated).toEqual([
+      { event: expect.objectContaining({ eventType: 'task.updated' }), inTransaction: false },
+    ]);
+    expect(statuses).toEqual([
+      {
+        event: expect.objectContaining({
+          eventType: 'task.status_changed',
+          metadata: expect.objectContaining({ from: 'open', to: 'in_progress' }),
+        }),
+        inTransaction: false,
+      },
+    ]);
+  });
+
+  it.each([
+    'project-create',
+    'project-update',
+    'project-archive',
+    'project-unarchive',
+    'claim-release',
+    'claim-sweep',
+  ] as const)(
+    'rejects unsupported %s composition before mutation and preserves standalone control',
+    (operation) => {
+      const task = create('Standalone emitter target');
+      service.claimTask(task.id, 'holder');
+      db.prepare(
+        "UPDATE tasks SET claimed_at = '2000-01-01 00:00:00', updated_at = '2000-01-01 00:00:00' WHERE id = ?",
+      ).run(task.id);
+      if (operation === 'project-unarchive') projects.archive(projectId, 'fixture', 'fixture');
+      const release = new ClaimReleaseService(db);
+      const actions = {
+        'project-create': () => projectService.createProject({ name: 'Standalone project' }),
+        'project-update': () =>
+          projectService.updateProject(projectId, { name: 'Standalone rename' }),
+        'project-archive': () =>
+          projectService.archiveProject(projectId, { force: true, reason: 'fixture' }, 'fixture'),
+        'project-unarchive': () => projectService.unarchiveProject(projectId, 'fixture'),
+        'claim-release': () => release.releaseClaim(task.id),
+        'claim-sweep': () => release.sweep(),
+      };
+      const events = captureChanges();
+      service.runInTransaction(() => {
+        const before = snapshot();
+        expect(() => db.transaction(actions[operation])()).toThrow(
+          'does not support composed transaction scopes',
+        );
+        expect(snapshot()).toEqual(before);
+        create('Surviving standalone guard work', undefined, otherProjectId);
+        expect(events).toEqual([]);
+      });
+      expect(events).toHaveLength(1);
+      const beforeCount = events.length;
+      actions[operation]();
+      expect(events.length - beforeCount).toBe(
+        operation === 'claim-release' ? 0 : operation === 'claim-sweep' ? 2 : 1,
+      );
     },
   );
 

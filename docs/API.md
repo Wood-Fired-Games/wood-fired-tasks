@@ -1473,7 +1473,7 @@ curl http://localhost:3000/api/v1/tasks/42/score-history \
 
 ### POST /api/v1/tasks/:id/claim
 
-Atomically claim an unassigned task. Sets assignee and transitions status to `in_progress` in a single atomic operation using optimistic locking.
+Atomically claim an unassigned task. Sets assignee and transitions status to `in_progress` in a single atomic operation using optimistic locking. Claim and renewal notifications follow the actual outer SQL commit; rolled-back claims publish no change.
 
 **Request Body:**
 

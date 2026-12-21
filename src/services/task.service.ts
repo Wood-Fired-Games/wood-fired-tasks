@@ -1166,6 +1166,17 @@ export class TaskService {
     source: 'user' | 'workflow' = 'user',
     assigneeUserId?: number | null,
   ): Task & { tags: string[] } {
+    return this.runInTransaction(() =>
+      this.claimTaskInTransaction(taskId, assignee, source, assigneeUserId),
+    );
+  }
+
+  private claimTaskInTransaction(
+    taskId: number,
+    assignee: string,
+    source: 'user' | 'workflow',
+    assigneeUserId?: number | null,
+  ): Task & { tags: string[] } {
     // Phase 31 (Plan 31-01): the trailing `assigneeUserId` mirrors the
     // additive-positional precedent set by `source`. All existing 3-arg
     // callers continue to work; the repository binds NULL when undefined.

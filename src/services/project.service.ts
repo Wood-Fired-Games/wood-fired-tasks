@@ -30,7 +30,7 @@ import {
 import { eventBus } from '../events/event-bus.js';
 import type { Database } from '../db/driver.js';
 import type { IProjectCharterHistoryRepository } from '../repositories/project-charter-history.repository.js';
-import { runMutationTransaction } from './mutation-transaction.js';
+import { runMutationTransaction, assertStandaloneMutation } from './mutation-transaction.js';
 import { MAX_TASK_DELETE_NODES, validateProjectTaskDeletion } from './task-hierarchy.js';
 
 /**
@@ -130,6 +130,7 @@ export class ProjectService {
    * Create a new project with validation
    */
   createProject(input: unknown): Project {
+    assertStandaloneMutation(this.projectRepo.inTransaction);
     // Validate input
     const result = CreateProjectSchema.safeParse(input);
     if (!result.success) {
@@ -245,6 +246,7 @@ export class ProjectService {
    *   the repository's `changed` flag, and never `project.updated`.
    */
   archiveProject(id: number, input: unknown, actor: string): Project {
+    assertStandaloneMutation(this.projectRepo.inTransaction);
     const result = ArchiveProjectSchema.safeParse(input ?? {});
     if (!result.success) {
       throw validationErrorFromIssues(result.error.issues);
@@ -283,6 +285,7 @@ export class ProjectService {
    * it returns the ids that failed. `actor` is the authenticated caller.
    */
   unarchiveProject(id: number, actor: string): UnarchiveResult {
+    assertStandaloneMutation(this.projectRepo.inTransaction);
     if (!this.projectRepo.findById(id)) {
       throw new NotFoundError('Project', id);
     }
@@ -348,6 +351,7 @@ export class ProjectService {
    * preserve.
    */
   updateProject(id: number, input: unknown, actor: ProjectUpdateActor = {}): Project {
+    assertStandaloneMutation(this.projectRepo.inTransaction);
     // Validate input with partial schema
     const result = UpdateProjectSchema.safeParse(input);
     if (!result.success) {
