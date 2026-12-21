@@ -663,13 +663,13 @@ Column rules:
 
 **Called from:** `loop-dag.md` §5g (terminal step). `/tasks:loop` does NOT call this — see "Not-affected" below.
 
-The platform creates worker worktrees. The orchestrator owns the cleanup decision and calls the Git backend to perform removal. Edited platform worktrees can survive worker exit.
+The platform creates worker worktrees. The orchestrator accounts for its dispatches at run end. The Git adapter cannot exclude concurrent writers from platform worktrees. Even a settled PASS worker can have an ignored file written after a clean status scan. The adapter therefore leaves all directories, registrations and branches in place.
 
-1. After §5f on every termination path, use the run's dispatch records to identify its settled, fully integrated PASS workers. Retain active, failed, partial, unverified, user-owned, and unrecognized trees. Never discover deletion candidates by scanning for a branch prefix.
-2. From the run's integration checkout, after integrating the final changes, capture the current commit with `tasks scm baseline` (`data.id`). Use that SHA as `<integration-tip>`. Confirm the checkout is still on the run's integration branch.
-3. For each eligible Git dispatch, while the checkout and worker are idle and exclusively owned by the run, invoke `tasks scm teardown-isolation <id> <integration-tip> --repo <integration-checkout>`. Pass the bare dispatch ID. Git checks the registered path and branch, ancestry, index and worktree. It uses ordinary worktree removal and merged-branch deletion. Locked trees, dirty trees (including edits already copied onto the integration branch), ignored files and uncertain results require inspection. Never unlock, force, or prune as a fallback. Shared-tree workers need no cleanup.
-4. Verify the recorded directory, worktree registration and branch are all absent before counting a removal. Older CLIs can report `tornDown: true` without acting. If the directory or branch survives, record its path, branch and warning or error in `## Retained Worktrees`. If a retry finds all three already absent, record that as already gone. A surviving branch after partial removal needs operator inspection.
-5. Re-emit LOOP-RUN.md (§5b) even on error. Resume interrupted cleanup only from the same run's recorded dispatches.
+1. After §5f on every termination path, use the run's dispatch records to identify worktrees by path and branch. Shared-tree workers require no cleanup.
+2. For a Git dispatch, `tasks scm teardown-isolation <id> --repo <integration-checkout>` reports `data.tornDown: false` and a warning. Passing an integration tip also leaves the worktree in place. Record any surviving directory, registration or branch in `## Retained Worktrees`, together with the reason for retention. If inspection fails, record the unknown state.
+3. Older CLIs can return `tornDown: true` without acting. Check the recorded directory, registration and branch before labeling a dispatch already gone. Keep any partial cleanup visible, including a surviving branch after directory removal. Retrying is safe.
+4. Leave manual cleanup to an operator who can exclude writers throughout inspection and removal, verify ownership and ancestry against the integration target, and preserve unique staged, unstaged, untracked and ignored content. The loop must never force removal, delete a surviving branch, or prune as a fallback.
+5. Re-emit LOOP-RUN.md (§5b) even on error. Resume reporting from the same run's recorded dispatches.
 
 **`/tasks:loop` is NOT affected.** `/tasks:loop` (`loop.md`) is sequential — one worker at a time — and dispatches workers WITHOUT `isolation: "worktree"` (they run in the shared main tree; `isolation` and `--concurrency` are loop-dag-only). It therefore creates no per-worker worktrees or `worktree-agent-*` branches and has nothing to tear down. If a future change ever parallelizes `/tasks:loop`, it must adopt worktree isolation AND port this teardown step.
 

@@ -111,7 +111,8 @@ describe('scm CLI dispatcher — git backend', () => {
     expect(envelope).toMatchObject({
       backend: 'git',
       data: { tornDown: false },
-      warnings: [expect.stringContaining('integration checkout HEAD')],
+      ok: true,
+      warnings: [expect.stringContaining('cannot exclude concurrent writers')],
     });
   });
 

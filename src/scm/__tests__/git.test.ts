@@ -439,18 +439,55 @@ describe('GitBackend — isolate / teardown (§4, §5.2)', () => {
     return { repo, path, branch, ctx, base };
   }
 
-  it('reclaims an integrated worker directory, registration and branch only once', async () => {
+  it('retains even a clean, fully integrated worker without writer exclusion', async () => {
     const { repo, path, branch, ctx } = workerFixture();
     commitFile(path, 'result', 'worker result', 'worker contribution');
     git(repo, 'merge', '--ff-only', branch);
     const tip = git(repo, 'rev-parse', 'HEAD');
-    expect(await backend.teardownIsolation(ctx, 'abc', tip)).toEqual({ tornDown: true });
-    expect(existsSync(path)).toBe(false);
-    expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain(path);
-    expect(git(repo, 'branch', '--list', branch)).toBe('');
-    expect(readFileSync(join(repo, 'result'), 'utf8')).toBe('worker result');
+    expect(git(path, 'status', '--porcelain', '--ignored')).toBe('');
     expect(await backend.teardownIsolation(ctx, 'abc', tip)).toEqual({ tornDown: false });
-    expect(ctx.warnings).toHaveLength(1);
+    expect(ctx.warnings).toEqual([expect.stringContaining('cannot exclude concurrent writers')]);
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toContain(`branch refs/heads/${branch}`);
+    expect(readFileSync(join(path, 'result'), 'utf8')).toBe('worker result');
+  });
+
+  it.each(['ordinary Git removal', 'backend teardown'])(
+    '%s after an ignored file arrives following a clean status scan',
+    async (operation) => {
+      const { repo, path, ctx, base, branch } = workerFixture();
+      writeFileSync(join(repo, '.git', 'info', 'exclude'), 'late.log\n');
+      expect(git(path, 'status', '--porcelain', '--ignored', '--untracked-files=all')).toBe('');
+      writeFileSync(join(path, 'late.log'), 'only copy');
+      expect(git(path, 'check-ignore', 'late.log')).toBe('late.log');
+      if (operation === 'ordinary Git removal') {
+        // Disposable control: even ordinary non-forced removal accepts this tree.
+        git(repo, 'worktree', 'remove', path);
+        expect(existsSync(path)).toBe(false);
+        return;
+      }
+      expect(await backend.teardownIsolation(ctx, 'abc', base)).toEqual({ tornDown: false });
+      expect(ctx.warnings).toEqual([expect.stringContaining('cannot exclude concurrent writers')]);
+      expect(readFileSync(join(path, 'late.log'), 'utf8')).toBe('only copy');
+      expect(git(path, 'branch', '--show-current')).toBe(branch);
+    },
+  );
+
+  it('leaves a surviving branch alone after partial external cleanup and on retry', async () => {
+    const { repo, path, ctx, base, branch } = workerFixture();
+    git(repo, 'worktree', 'remove', path);
+    expect(existsSync(path)).toBe(false);
+    expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain(
+      `branch refs/heads/${branch}`,
+    );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await backend.teardownIsolation(ctx, 'abc', base)).toEqual({ tornDown: false });
+      expect(git(repo, 'rev-parse', `refs/heads/${branch}`)).toBe(base);
+    }
+    // External owner finishes the disposable, integrated fixture. The CLI must
+    // still report that it performed no cleanup of its own.
+    git(repo, 'branch', '-d', branch);
+    expect(git(repo, 'branch', '--list', branch)).toBe('');
+    expect(await backend.teardownIsolation(ctx, 'abc', base)).toEqual({ tornDown: false });
   });
 
   it.each(['staged', 'untracked', 'ignored', 'unmerged', 'locked', 'missing tip', 'wrong ID'])(

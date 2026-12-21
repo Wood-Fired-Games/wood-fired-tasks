@@ -155,7 +155,7 @@ alternatives to pick between.
 | `publish` | `git push` (`--set-upstream origin` fallback; no remote → `NO_REMOTE`) | no-op |
 | `open-review` | `gh pr create` (missing `gh` → clean skip + warning) | no-op |
 | `isolate <id>` | **capability report only** (see below) | report `shared` |
-| `teardown-isolation <id> [integration-tip]` | With the current integration checkout's full HEAD SHA, remove the matching clean, merged worker worktree and branch. Without the SHA or on retention, returns `tornDown:false` and a warning. The caller selects only its own settled dispatches. | no-op |
+| `teardown-isolation <id> [integration-tip]` | Returns `tornDown:false` with an operator-inspection warning for every ID, including with an integration tip. The backend cannot exclude concurrent writers and leaves the worktree, registration and branch untouched. | no-op |
 | `reset-hard <ref>` | `git reset --hard <ref>` | **unsupported** — exit 4 (digest-only manifest cannot restore content) |
 
 **`isolate` is asymmetric by necessity.** For git, isolation is provided by the

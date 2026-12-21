@@ -295,7 +295,7 @@ All sections from `loop.md` §9d apply: `## Tasks Closed`, `## Verifier Findings
 
 - **`## Aborted`** — present ONLY for non-graceful terminations (per §5f). Absent on clean backlog-drain runs and on clean `--max-waves N` checkpoints. When present, the body holds: `**Termination reason:**`, `**Termination step:**` (§ identifier), `**State at abort:**` (bullet list of MCP calls / claims / commits made), `**Recommended next step:**` (one-line). Format defined in §5f.
 
-- **`## Retained Worktrees`** — emitted by the §5g teardown: one bullet per retained worktree or surviving branch with its path, branch and reason. Sentinel `_No retained worktrees — all run worktrees were fully integrated and removed._` on a clean run; `_No worktrees created (no isolated workers dispatched)._` when no `isolation: "worktree"` workers ran.
+- **`## Retained Worktrees`** — emitted by the §5g teardown: one bullet per retained worktree or surviving branch with its path, branch and reason. Sentinel `_No retained worktrees — all recorded directories, registrations and branches are already absent._` after verifying their absence; `_No worktrees created (no isolated workers dispatched)._` when no `isolation: "worktree"` workers ran.
 
 - **`## Coverage Gaps`** — the §4 terminal completeness gate (loop-shared.md §O) result: one bullet per detected invariant/reachability gap (the failing audit/tool + the remediation task id materialized via the §O carve-out), or the sentinel `_No coverage gaps: terminal invariant + reachability audit green._` when the audit was green. Schema + blocking semantics: [loop-shared.md §O](loop-shared.md#o-terminal-completeness-gate-drainedone-invariant--reachability-audit).
 
@@ -330,7 +330,7 @@ For abort paths that fire *after* one or more waves have completed, the `## Abor
 
 ### 5g. Worktree teardown (run-end, kill-safe)
 
-After §5f on every termination path, follow [loop-shared.md §N](loop-shared.md#n-worktree-teardown-loop-dag-run-end). The orchestrator selects eligible settled dispatches and supplies the post-integration tip. The Git backend removes the verified worktree and branch. Check both on disk and in Git, record survivors and errors in §5d, then re-emit LOOP-RUN.md.
+After §5f on every termination path, follow [loop-shared.md §N](loop-shared.md#n-worktree-teardown-loop-dag-run-end). The orchestrator accounts for its own dispatches. The Git backend retains every platform worktree because it cannot exclude concurrent writers throughout removal. Record surviving directories, registrations, branches and inspection errors in §5d, then re-emit LOOP-RUN.md.
 
 ---
 
