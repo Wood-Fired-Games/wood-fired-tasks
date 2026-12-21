@@ -490,6 +490,27 @@ describe('GitBackend — isolate / teardown (§4, §5.2)', () => {
     expect(await backend.teardownIsolation(ctx, 'abc', base)).toEqual({ tornDown: false });
   });
 
+  it('preserves the registration and ref when the worker directory is already missing', async () => {
+    const { repo, path, branch, ctx, base } = workerFixture();
+    rmSync(path, { recursive: true });
+    const before = git(repo, 'worktree', 'list', '--porcelain');
+    expect(before).toContain(`branch refs/heads/${branch}`);
+    expect(await backend.teardownIsolation(ctx, 'abc', base)).toEqual({ tornDown: false });
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(before);
+    expect(git(repo, 'rev-parse', `refs/heads/${branch}`)).toBe(base);
+  });
+
+  it('preserves hidden unstaged edits even with a mismatched tip', async () => {
+    const { repo, path, branch, ctx, base } = workerFixture();
+    git(path, 'update-index', '--skip-worktree', 'a.txt');
+    writeFileSync(join(path, 'a.txt'), 'only copy');
+    const tip = commitFile(repo, 'update', 'new integration tip', 'advance target');
+    expect(tip).not.toBe(base);
+    expect(await backend.teardownIsolation(ctx, 'abc', base)).toEqual({ tornDown: false });
+    expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('only copy');
+    expect(git(path, 'branch', '--show-current')).toBe(branch);
+  });
+
   it.each(['staged', 'untracked', 'ignored', 'unmerged', 'locked', 'missing tip', 'wrong ID'])(
     'retains the directory and branch for %s',
     async (control) => {
