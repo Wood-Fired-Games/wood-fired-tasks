@@ -4,10 +4,10 @@
  *
  * - {@link findRepoRoot}: walk up from a start dir to the nearest ancestor that
  *   holds `.tasks/scm.json` (authoritative), else the nearest ancestor with an
- *   SCM marker (`.git/`, perforce). Shared with `config.ts` via the
+ *   SCM marker (`.git`). Shared with `config.ts` via the
  *   {@link SCM_CONFIG_RELPATH} constant re-exported from that module.
  * - {@link detectBackend}: pure filesystem-marker detection per §3.2(3) —
- *   `.git/` → `git`; `.p4config`/`$P4CONFIG`/`.p4` → `perforce`; else `none`.
+ *   `.git` → `git`; else `none`.
  * - {@link resolveBackend}: the resolution precedence — a present
  *   `.tasks/scm.json` with a concrete `backend` OVERRIDES detection; a missing
  *   file or `backend: "auto"` triggers detection; failing that (no config,
@@ -25,30 +25,17 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { ScmCharter } from '../schemas/scm-charter.schema.js';
 import { SCM_CONFIG_RELPATH, loadScmConfig } from './config.js';
-import { ScmError, type ScmBackendName } from './types.js';
-
-/**
- * True when `dir` contains a Perforce marker (§3.2(3)): a `.p4config` or `.p4`
- * file, or a file named by `$P4CONFIG` (Perforce's per-directory config-file
- * convention).
- */
-function hasPerforceMarker(dir: string): boolean {
-  if (existsSync(join(dir, '.p4config')) || existsSync(join(dir, '.p4'))) {
-    return true;
-  }
-  const p4config = process.env['P4CONFIG'];
-  return p4config !== undefined && p4config !== '' && existsSync(join(dir, p4config));
-}
+import type { ScmBackendName } from './types.js';
 
 /** True when `dir` holds any SCM marker used as a repo-root fallback (§3.2). */
 function hasScmMarker(dir: string): boolean {
-  return existsSync(join(dir, '.git')) || hasPerforceMarker(dir);
+  return existsSync(join(dir, '.git'));
 }
 
 /**
  * Resolve the repo root for `startDir` (§3.2): walk up to the nearest ancestor
  * that contains `.tasks/scm.json` (authoritative); failing that, walk up to the
- * nearest ancestor with an SCM marker (`.git/` or a Perforce marker). If
+ * nearest ancestor with an SCM marker (`.git`). If
  * neither is found, the resolved (absolute) `startDir` is returned so callers
  * always get a usable root.
  */
@@ -82,41 +69,9 @@ export function findRepoRoot(startDir: string): string {
   return start;
 }
 
-/**
- * Auto-detect the backend at `root` from filesystem markers (§3.2(3)):
- * `.git/` present → `git`; a Perforce marker present → `perforce`; otherwise
- * `none`.
- *
- * When BOTH a `.git` marker and a Perforce marker are present at `root`,
- * auto-detect is ambiguous and refuses rather than guessing (parent spec
- * §3.2: "guessing here is how a submit ends up in the wrong system") — it
- * throws `ScmError('CONFIG_INVALID')` demanding an explicit
- * `.tasks/scm.json`. This only fires when both markers sit at the SAME
- * resolved root; a marker found only in an ancestor (e.g. via
- * {@link findRepoRoot}'s walk-up) never reaches this function.
- *
- * @throws {ScmError} `CONFIG_INVALID` when both `.git` and a Perforce marker
- *   are present at `root`.
- */
+/** Detect Git worktrees and repositories by their .git file or directory. */
 export function detectBackend(root: string): ScmBackendName {
-  const dir = resolve(root);
-  const hasGit = existsSync(join(dir, '.git'));
-  const hasPerforce = hasPerforceMarker(dir);
-
-  if (hasGit && hasPerforce) {
-    throw new ScmError(
-      'CONFIG_INVALID',
-      `Ambiguous SCM markers at ${dir}: both .git and a Perforce marker (.p4config/.p4/$P4CONFIG) are present.`,
-      'Auto-detect refuses to guess. Add an explicit .tasks/scm.json with a concrete "backend" (git|perforce|none).',
-    );
-  }
-  if (hasGit) {
-    return 'git';
-  }
-  if (hasPerforce) {
-    return 'perforce';
-  }
-  return 'none';
+  return hasScmMarker(root) ? 'git' : 'none';
 }
 
 /** Where a resolved backend came from — the config file, auto-detection, or the project charter's default-only hint. */
@@ -153,10 +108,10 @@ function charterBackendHint(charterScm: ScmCharter | null | undefined): ScmBacke
  * hardening spec §2.2):
  *
  * 1. A present `.tasks/scm.json` with a concrete `backend`
- *    (`git`/`perforce`/`none`) is authoritative and OVERRIDES detection
+ *    (`git`/`none`) is authoritative and OVERRIDES detection
  *    (`source: 'file'`).
  * 2. A missing config, or a config with `backend: "auto"`, triggers
- *    {@link detectBackend}. A detected marker (`git`/`perforce`) wins
+ *    {@link detectBackend}. A detected marker (`git`) wins
  *    (`source: 'auto'`) — if a concrete `charterScm.backend` hint is also
  *    supplied and CONTRADICTS the marker, the marker still wins but a
  *    conflict warning is recorded on the result.
@@ -171,8 +126,7 @@ function charterBackendHint(charterScm: ScmCharter | null | undefined): ScmBacke
  * @param charterScm the project charter's `scm` default (already fetched by
  *   the caller — this function makes no DB round-trip), or `undefined`/`null`
  *   when the caller has none to offer.
- * @throws {ScmError} `CONFIG_INVALID` (propagated from {@link loadScmConfig}
- *   or {@link detectBackend}'s ambiguous dual-marker refusal).
+ * @throws {ScmError} `CONFIG_INVALID` (propagated from {@link loadScmConfig}).
  */
 export function resolveBackend(root: string, charterScm?: ScmCharter | null): ResolvedScmBackend {
   const config = loadScmConfig(root);

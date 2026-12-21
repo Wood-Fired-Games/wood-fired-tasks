@@ -17,8 +17,8 @@ export type { ModelPolicy, ModelRef } from '../schemas/model-policy.schema.js';
 // Pluggable SCM (spec §6.3): the `ScmCharter` shape is owned by the Zod
 // contract in `src/schemas/scm-charter.schema.ts`. Import it for the project
 // field types below and re-export so consumers of `task.ts` see one parsed shape.
-import type { ScmCharter } from '../schemas/scm-charter.schema.js';
-export type { ScmCharter } from '../schemas/scm-charter.schema.js';
+import type { ScmCharter, StoredScmCharter } from '../schemas/scm-charter.schema.js';
+export type { ScmCharter, StoredScmCharter } from '../schemas/scm-charter.schema.js';
 
 // Task status and priority enums
 export const TASK_STATUSES = [
@@ -250,7 +250,7 @@ export interface Project {
    * by service / route / MCP / CLI consumers. The authoritative validator is
    * `src/schemas/scm-charter.schema.ts`.
    */
-  scm: ScmCharter | null;
+  scm: StoredScmCharter | null;
   /**
    * Archived project state (migration 021). Derived, not stored: `true`
    * exactly when `archived_at` is not null. An archived project is frozen for

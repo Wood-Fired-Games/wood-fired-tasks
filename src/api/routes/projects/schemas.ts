@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ErrorResponseSchema } from '../tasks/schemas.js';
 import { ValueCharterSchema } from '../../../schemas/project.schema.js';
 import { ModelPolicySchema } from '../../../schemas/model-policy.schema.js';
-import { ScmCharterSchema } from '../../../schemas/scm-charter.schema.js';
+import { StoredScmCharterSchema } from '../../../schemas/scm-charter.schema.js';
 
 export {
   DependencyGraphTreeResponseSchema,
@@ -40,7 +40,7 @@ export const ProjectResponseSchema = z.object({
   // whole point of the field. `null` when the project has no scm default (the
   // precedence-2 fallback is then absent). Optional so legacy callers / partial
   // rows that omit the column do not fail response serialization.
-  scm: ScmCharterSchema.nullable().optional(),
+  scm: StoredScmCharterSchema.nullable().optional(),
   // Archived project state (migration 021): `archived` is derived from
   // `archived_at` by the repository. All four are optional so a response from
   // an older server (which has none of them) still parses and reads as "not

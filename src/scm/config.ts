@@ -26,16 +26,31 @@ import { ScmError, type ScmConfigFile } from './types.js';
 /** Path of the SCM config relative to a repo root — shared with `detect.ts`. */
 export const SCM_CONFIG_RELPATH = join('.tasks', 'scm.json');
 
+/** Explain how to replace a retired backend in an explicit SCM selection. */
+export function rejectRetiredBackend(selection: unknown, source: string): void {
+  if (
+    typeof selection === 'object' &&
+    selection !== null &&
+    'backend' in selection &&
+    selection.backend === 'perforce'
+  ) {
+    throw new ScmError(
+      'CONFIG_INVALID',
+      `Perforce support was retired. Set backend to "git" or "none" in ${source}.`,
+    );
+  }
+}
+
 /**
  * `.strict()` schema for `.tasks/scm.json` (§3.1). Mirrors {@link ScmConfigFile}:
- * `version` fixed to `1`, `backend` one of the four config values, optional
+ * `version` fixed to `1`, `backend` one of the three config values, optional
  * `behaviors` (partial, strict) and `ignore`. Unknown top-level keys are
  * rejected so typos surface as a hard error rather than silently no-op.
  */
 const scmConfigSchema = z
   .object({
     version: z.literal(1),
-    backend: z.enum(['git', 'perforce', 'none', 'auto']),
+    backend: z.enum(['git', 'none', 'auto']),
     behaviors: z
       .object({
         commit: z.boolean(),
@@ -92,6 +107,7 @@ export function loadScmConfig(repoRoot: string): ScmConfigFile | null {
     );
   }
 
+  rejectRetiredBackend(parsed, path);
   const result = scmConfigSchema.safeParse(parsed);
   if (!result.success) {
     throw new ScmError(

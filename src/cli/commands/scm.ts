@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
 import { Command } from 'commander';
 import { ScmCharterSchema, type ScmCharter } from '../../schemas/scm-charter.schema.js';
+import { rejectRetiredBackend } from '../../scm/config.js';
 import { detectBackend, findRepoRoot, resolveBackend } from '../../scm/detect.js';
 import { gitBackend } from '../../scm/git.js';
 import { noneBackend } from '../../scm/none.js';
-import { perforceBackend } from '../../scm/perforce.js';
 import {
   SCM_EXIT_CODES,
   SCM_VERBS,
@@ -19,7 +19,7 @@ import {
  * P1 keystone (task #1536) — `tasks scm <verb> [args]` CLI dispatcher.
  *
  * The command owns exactly three concerns; the verb *logic* lives in the
- * Wave-1/2 backends (`src/scm/{git,none,perforce}.ts`) and is never
+ * Wave-1/2 backends (`src/scm/{git,none}.ts`) and is never
  * reimplemented here:
  *
  *  1. **Resolve** the effective backend for `--repo` via
@@ -41,8 +41,6 @@ function backendFor(name: ScmBackendName): ScmBackend {
   switch (name) {
     case 'git':
       return gitBackend;
-    case 'perforce':
-      return perforceBackend;
     case 'none':
       return noneBackend;
   }
@@ -50,7 +48,7 @@ function backendFor(name: ScmBackendName): ScmBackend {
 
 /**
  * Map an {@link ScmErrorCode} to its §4.1 process exit code. Unlisted codes
- * (`NO_REMOTE`, `SUBMIT_CONFLICT`, `DIRTY_TREE`, `DETACHED_HEAD`) are ordinary
+ * (`NO_REMOTE`, `DIRTY_TREE`, `DETACHED_HEAD`) are ordinary
  * operation failures → exit 1.
  */
 function exitCodeForError(code: ScmErrorCode): number {
@@ -58,7 +56,6 @@ function exitCodeForError(code: ScmErrorCode): number {
     case 'CONFIG_INVALID':
       return SCM_EXIT_CODES.USAGE_OR_CONFIG_ERROR;
     case 'BACKEND_UNAVAILABLE':
-    case 'AUTH_EXPIRED':
       return SCM_EXIT_CODES.BACKEND_UNAVAILABLE;
     case 'UNSUPPORTED_VERB':
       return SCM_EXIT_CODES.UNSUPPORTED_VERB;
@@ -110,10 +107,11 @@ function parseCharterScmOption(raw: string | undefined): ScmCharter | undefined 
     throw new ScmError(
       'CONFIG_INVALID',
       `--charter-scm is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-      'Pass the charter\'s scm object as JSON, e.g. --charter-scm \'{"backend":"perforce"}\'.',
+      'Pass the charter\'s scm object as JSON, e.g. --charter-scm \'{"backend":"git"}\'.',
     );
   }
 
+  rejectRetiredBackend(parsed, '--charter-scm');
   const result = ScmCharterSchema.safeParse(parsed);
   if (!result.success) {
     throw new ScmError(
@@ -175,18 +173,8 @@ function printEnvelope(envelope: unknown): void {
   process.stdout.write(`${JSON.stringify(envelope)}\n`);
 }
 
-/**
- * Stable, greppable experimental-backend notice (task #1597) — pushed into
- * the envelope's `warnings[]` exactly once whenever the RESOLVED backend is
- * `perforce`. `git` and `none` never emit this. Keep the wording stable so
- * it can be grepped for and dropped in one place at graduation.
- */
-const PERFORCE_EXPERIMENTAL_WARNING = 'perforce backend is experimental — see docs/SCM.md';
-
 export const scmCommand = new Command('scm')
-  .description(
-    'Run a pluggable source-control verb against the resolved backend (git/perforce/none)',
-  )
+  .description('Run a pluggable source-control verb against the resolved backend (git/none)')
   .argument('<verb>', `SCM verb: ${SCM_VERBS.join(', ')}`)
   .argument(
     '[args...]',
@@ -215,20 +203,7 @@ export const scmCommand = new Command('scm')
       const warnings: string[] = [];
       const ctx: ScmVerbContext = { repo, context, warnings };
 
-      // Best-effort backend name for the envelope even if config resolution
-      // throws (CONFIG_INVALID) before a concrete backend is known. detectBackend
-      // itself can now throw CONFIG_INVALID (ambiguous dual .git+.p4config
-      // markers, task #1549) — swallow that here so it doesn't escape the
-      // try/catch below, which is what actually maps the error to its §4.1 exit
-      // code; 'none' is an inert placeholder overwritten by the real envelope
-      // once the error is caught.
-      let backendName: ScmBackendName = 'none';
-      try {
-        backendName = detectBackend(repo);
-      } catch {
-        // Real handling happens in the try/catch below via resolveBackend().
-      }
-
+      let backendName: ScmBackendName = detectBackend(repo);
       try {
         if (!isKnownVerb(verb)) {
           throw new ScmError(
@@ -253,9 +228,6 @@ export const scmCommand = new Command('scm')
         backendName = resolved.backend;
         if (resolved.warnings !== undefined) {
           warnings.push(...resolved.warnings);
-        }
-        if (resolved.backend === 'perforce') {
-          warnings.push(PERFORCE_EXPERIMENTAL_WARNING);
         }
         const backend = backendFor(resolved.backend);
 

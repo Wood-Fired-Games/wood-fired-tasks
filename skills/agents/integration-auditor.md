@@ -134,7 +134,7 @@ VCS), plus non-mutating shell utilities:
 
 - Any **mutating** `tasks scm` verb: `stage`, `record`, `publish`,
   `open-review`, `isolate`, `teardown-isolation`, `reset-hard`.
-- Any **raw VCS** invocation (`git`/`p4` in any form) — always go through the
+- Any **raw VCS** invocation (`git` in any form) — always go through the
   read-only `tasks scm` verbs above.
 - Raw filesystem mutators: `mv`, `rm`, `chmod`, `chown`.
 - `npm install`, `npm ci`, `npm test`, `npm run build`, `npm run lint`,

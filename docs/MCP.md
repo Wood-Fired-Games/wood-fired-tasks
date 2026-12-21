@@ -17,7 +17,7 @@ The MCP server provides:
 - Two server modes: **local** (in-process SQLite) and **remote** (HTTP proxy to a deployed REST API)
 
 > **Note — pluggable source control is a CLI adapter, not an MCP tool.** The
-> `tasks scm <verb>` adapter (git / Perforce / no-VCS `none` backends, selected
+> `tasks scm <verb>` adapter (git / no-VCS `none` backends, selected
 > via `.tasks/scm.json`) is exposed only on the `tasks` CLI — it adds **no** MCP
 > tool, so the server's tool count is unchanged. Its one MCP-visible surface is
 > the project charter's optional **`scm`** default, returned by `get_project` and
@@ -709,7 +709,7 @@ Get a project by its ID.
 
 The returned project carries an optional **`scm`** default (mirrored on the
 local stdio and remote REST servers for parity). It is a JSON object with an
-optional `backend` hint (`"git" | "perforce" | "none" | "auto"`) and optional
+optional `backend` hint (including `"perforce"` on legacy reads) and optional
 `behaviors` toggles (`commit`, `isolate`, `publish`, `openReview`,
 `branchPerRun`). This is the **precedence-2 fallback** for the pluggable
 `tasks scm` adapter — it supplies a backend default ONLY when a repo has no
@@ -754,7 +754,7 @@ Update an existing project by ID.
 
 **Usage:** When Claude Code needs to modify project name or description, or set
 the WSJF `value_charter`, `model_policy`, or the `scm` default. The `scm` object
-takes an optional `backend` hint (`"git" | "perforce" | "none" | "auto"`) and
+takes an optional `backend` hint (`"git" | "none" | "auto"`) and
 optional `behaviors` toggles; pass `null` to clear it. A malformed `scm` value
 (unknown key, non-boolean toggle) is rejected at the boundary.
 

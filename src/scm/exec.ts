@@ -1,8 +1,8 @@
 /**
  * `exec.ts` — the repo's FIRST `child_process` wrapper, and the single place
  * SCM subprocesses are spawned (§6.1 of the pluggable-SCM design spec). Every
- * adapter (`git-adapter.ts`, `perforce-adapter.ts`, …) routes its shell-outs
- * through {@link execScm}; nothing else in the codebase spawns `git`/`p4`/`gh`.
+ * adapter routes its shell-outs
+ * through {@link execScm}; nothing else in the codebase spawns `git`/`gh`.
  *
  * Because it is a new attack/bug surface, the §6.1 safety contract is enforced
  * here, not left to callers:
@@ -11,7 +11,7 @@
  *   entries; there is no code path that concatenates caller text into a shell
  *   string, so hostile filenames (`$(rm -rf).txt`, `--not-a-flag`) pass through
  *   literally and are never evaluated.
- * - **Binary allowlist** — only `git`, `p4`, `gh`. `argv[0]` containing a path
+ * - **Binary allowlist** — only `git`, `gh`. `argv[0]` containing a path
  *   separator is rejected (no `/usr/bin/git`, no `./git`).
  * - **cwd pinned** — every call MUST supply the resolved repo root.
  * - **Timeouts** — default 60s (submit/push callers pass 300s). On expiry the
@@ -33,7 +33,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { ScmError } from './types.js';
 
 /** The only binaries {@link execScm} will spawn (§6.1 binary allowlist). */
-export const ALLOWED_BINARIES = ['git', 'p4', 'gh'] as const;
+export const ALLOWED_BINARIES = ['git', 'gh'] as const;
 export type ScmBinary = (typeof ALLOWED_BINARIES)[number];
 
 /** Default per-command timeout (§6.1). Submit/push call-sites override to 300s. */
@@ -110,8 +110,7 @@ export interface ExecScmOptions {
   killGraceMs?: number;
   /**
    * Optional buffer piped to the child's stdin, then the stdin stream is
-   * closed. Scoped for p4 form-piping (`p4 change -o | p4 change -i`, task
-   * #1555) — NOT a general interactive-prompting escape hatch: the write is
+   * closed. The write is
    * finite and stdin closes immediately after, so a command that tries to
    * prompt for more input past this buffer still hits the timeout instead of
    * hanging. When omitted, stdin stays `'ignore'` — byte-identical to the

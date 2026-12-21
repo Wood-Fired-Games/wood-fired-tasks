@@ -21,7 +21,7 @@ Wood Fired Tasks is open-source coordination infrastructure for fleets of AI cod
 - `/tasks:*` skill files implementing the plan→decompose→loop→audit lifecycle (ship as Claude Code slash commands; the recipes are vendor-neutral)
 - MCP server with 33 tools for native agent integration (local SQLite or remote HTTP modes) + a single cross-platform npm install (Linux/macOS/Windows)
 - REST API with 59 route handlers across `src/api/routes/` (1 public `/health`; the rest authenticated; a single instance serves up to 52 — OIDC-disabled stubs are mutually exclusive with the live OIDC routes) and a `tasks` CLI — command count is CI-verified in [docs/INTERFACES.md](docs/INTERFACES.md)
-- Pluggable source control — a `tasks scm <verb>` adapter over three backends (git, Perforce, or a no-VCS `none` backend), selected per repo via `.tasks/scm.json` (or a project charter `scm` default), so the automation lifecycle runs unchanged across SCM systems
+- Pluggable source control — a `tasks scm <verb>` adapter over two backends (git or a no-VCS `none` backend), selected per repo via `.tasks/scm.json` (or a project charter `scm` default), so the automation lifecycle runs unchanged across SCM systems
 - Atomic task claiming with optimistic locking + workflow automation (parent auto-complete, dependency auto-unblock) for multi-agent coordination
 - Real-time Server-Sent Events (SSE) for task/project change notifications
 - SQLite database with WAL mode, FTS5 full-text search, and automatic migrations
@@ -544,9 +544,8 @@ example below works verbatim. Working from a clone instead? Use
 the backend resolved for the target repo, printing exactly one JSON envelope
 (`{ ok, verb, backend, context, data, warnings }` on success; `{ ok:false, …,
 error }` on failure) to stdout and mapping the outcome to a process exit code.
-The verb *logic* lives in three interchangeable backends — **git** (byte-parity
-with native git), **perforce** (changelist-based; change-ids look like
-`p4:<cl>`), and **none** (a no-VCS digest backend for unversioned trees) — so
+The verb *logic* lives in two interchangeable backends — **git** (byte-parity
+with native git) and **none** (a no-VCS digest backend for unversioned trees) — so
 the automation lifecycle is identical across SCM systems.
 
 **Backend selection precedence:** see
@@ -563,19 +562,19 @@ file shape.
 | tasks scm changed-files \<base\> | List files changed since `<base>` |
 | tasks scm stage \<files...\> | Stage the given paths |
 | tasks scm record \<message\> | Record (commit) staged changes with `<message>` |
-| tasks scm change-id | Print the current change-id (git SHA / `p4:<cl>` / empty for `none`) |
-| tasks scm publish | Publish recorded changes to the remote (push / submit) |
-| tasks scm open-review | Open a review (PR / shelved changelist) |
-| tasks scm isolate \<id\> | Create an isolated working context (branch/stream) for `<id>` |
-| tasks scm teardown-isolation \<id\> | Tear down the isolation created for `<id>` |
+| tasks scm change-id | Print the current change-id (git SHA / empty for `none`) |
+| tasks scm publish | Push Git commits to the remote when publishing is enabled |
+| tasks scm open-review | Open a GitHub pull request when reviews are enabled |
+| tasks scm isolate \<id\> | Report the isolation strategy for `<id>` (platform-managed Git worktree or shared tree) |
+| tasks scm teardown-isolation \<id\> | Complete teardown for `<id>`; the platform manages Git worktree cleanup |
 | tasks scm reset-hard \<ref\> | Hard-reset the working tree to `<ref>` |
 
 **Flags:** `--repo <path>` (default: discovered from cwd) · `--context <key>`
 (scope key namespacing per-run state; default `default`).
 
-**Exit codes:** `0` success · `1` operation failed (push rejected, submit
-conflict) · `2` usage / config error (unknown verb, invalid `.tasks/scm.json`)
-· `3` backend unavailable (p4 server unreachable, `git`/`p4` binary missing) ·
+**Exit codes:** `0` success · `1` operation failed (for example, a rejected push)
+· `2` usage / config error (unknown verb, invalid `.tasks/scm.json`)
+· `3` backend unavailable (`git` binary missing) ·
 `4` verb unsupported for this backend/toggle combination · `124` exec timeout.
 
 ### Health

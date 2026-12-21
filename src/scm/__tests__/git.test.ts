@@ -426,9 +426,7 @@ describe('GitBackend — isolate / teardown (§4, §5.2)', () => {
   it('isolate reports platform-worktree without creating anything', async () => {
     const repo = makeRepo();
     const data = await backend.isolate(ctxFor(repo), 'iso-1');
-    expect(data.strategy).toBe('platform-worktree');
-    expect(data.path).toBeUndefined();
-    expect(data.client).toBeUndefined();
+    expect(data).toEqual({ strategy: 'platform-worktree' });
   });
 
   it('teardown-isolation is a no-op success', async () => {

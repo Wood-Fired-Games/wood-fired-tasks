@@ -26,13 +26,11 @@
 // BACKEND-AWARE DISPATCH (docs/superpowers/specs/2026-07-16-pluggable-scm-design.md
 // §4.5 / §5.1 / §5.3): the evidence envelope's `commit_shas` field generalizes
 // to "change-ids" that carry bare git hex SHAs (unchanged, validated as
-// before), Perforce changelist ids as a literal `p4:<digits>` token, or are
+// before), legacy Perforce changelist ids as a literal `p4:<digits>` token, or are
 // empty for none-mode. This hook dispatches on shape:
 //   - bare 7-40 char hex run  -> git object existence check (unchanged).
 //   - `p4:<digits>`           -> accepted by shape alone, no probe — there is
-//     no git object to check, and this reference hook does not shell out to
-//     `p4` (a live changelist-existence probe is a documented future
-//     extension, not this hook's job today).
+//     no git object for a historical changelist.
 //   - no candidates of either shape (including an explicitly empty change-id
 //     array) -> allow; §B's escape hatch already treats empty as a
 //     legitimate none-mode state, not fabrication.

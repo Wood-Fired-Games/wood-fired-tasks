@@ -178,7 +178,7 @@ program.addCommand(statuslineCommand);
 program.addCommand(linkProjectCommand);
 
 // Register scm command (task #1536): pluggable source-control dispatcher —
-// `tasks scm <verb>` resolves the backend (git/perforce/none) and prints the
+// `tasks scm <verb>` resolves the backend (git/none) and prints the
 // §4.1 JSON envelope + exit code.
 program.addCommand(scmCommand);
 

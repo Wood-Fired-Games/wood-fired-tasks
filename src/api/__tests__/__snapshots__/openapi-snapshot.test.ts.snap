@@ -2027,7 +2027,6 @@ exports[`OpenAPI snapshot (contract drift detection) > matches the committed Ope
                       "backend": {
                         "enum": [
                           "git",
-                          "perforce",
                           "none",
                           "auto",
                         ],
@@ -3882,7 +3881,6 @@ exports[`OpenAPI snapshot (contract drift detection) > matches the committed Ope
                       "backend": {
                         "enum": [
                           "git",
-                          "perforce",
                           "none",
                           "auto",
                         ],

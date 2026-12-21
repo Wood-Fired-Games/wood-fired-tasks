@@ -227,22 +227,20 @@ transaction, the health linter, or one of the REST/MCP/CLI adapters.
 
 ### 21. Change SCM (source control) behavior
 
-Pluggable source control lets the task tracker detect and drive git,
-Perforce, or a `none` (no-SCM) backend behind one interface — `.tasks/scm.json`
+Pluggable source control lets the task tracker detect and drive git or a `none` (no-SCM) backend behind one interface — `.tasks/scm.json`
 config, backend auto-detection, and the `tasks scm` CLI verbs. Mirrors the
 *SCM / source-control change* row in [`AGENTS.md`](../AGENTS.md)'s
 *Read-next by intent* table.
 
 - **Files:** `src/scm/types.ts` (the shared backend interface), `src/scm/detect.ts`
   (auto-detection), `src/scm/config.ts` (`.tasks/scm.json` load/validate),
-  `src/scm/git.ts` / `src/scm/perforce.ts` / `src/scm/none.ts` (per-backend
+  `src/scm/git.ts` / `src/scm/none.ts` (per-backend
   implementations), `src/scm/exec.ts` (subprocess wrapper), `src/scm/exclusions.ts`
   (ignore-glob handling), `src/cli/commands/scm.ts` (the `tasks scm` CLI verbs),
   `src/schemas/scm-charter.schema.ts` if the config schema changes.
 - **Tests:** `src/scm/__tests__/` (`config-detect.test.ts`, `exec.test.ts`,
-  `git.test.ts`, `none.test.ts`, `none-perf.test.ts`, `perforce.test.ts`,
-  `perforce-real-p4d.test.ts` — env-gated, needs real `p4d`), `src/scm/exclusions.test.ts`,
-  `src/cli/__tests__/scm-command.test.ts`, `src/cli/__tests__/scm-perforce.test.ts`.
+  `git.test.ts`, `none.test.ts`, `none-perf.test.ts`), `src/scm/exclusions.test.ts`,
+  `src/cli/__tests__/scm-command.test.ts`.
 - **Docs:** `docs/SCM.md` (the canonical reference), `docs/AGENT_CONTEXT.md`.
 
 ## Cross-cutting reminders
@@ -266,6 +264,6 @@ config, backend auto-detection, and the `tasks scm` CLI verbs. Mirrors the
 | Architecture | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) |
 | Surface inventory | [`docs/INTERFACES.md`](INTERFACES.md) |
 | Troubleshooting / recovery | [`docs/TROUBLESHOOTING.md`](TROUBLESHOOTING.md) |
-| SCM (git / perforce / none) | [`docs/SCM.md`](SCM.md) |
+| SCM (git / none) | [`docs/SCM.md`](SCM.md) |
 | Loop evidence reliability / anti-fabrication | [`docs/RELIABILITY.md`](RELIABILITY.md) |
 | WSJF / prioritization | [`docs/MCP.md`](MCP.md), [`docs/API.md`](API.md), [`docs/CLI.md`](CLI.md) |
