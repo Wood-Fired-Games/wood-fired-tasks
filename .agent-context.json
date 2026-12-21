@@ -2,7 +2,7 @@
   "$schema_version": "1",
   "_generated": {
     "by": "scripts/agent-context/generate.ts",
-    "generated_at": "2026-12-21T22:19:44.672Z",
+    "generated_at": "2026-12-21T22:33:22.581Z",
     "do_not_edit": "Regenerate with `npm run agent-context:gen` after changing scripts/agent-context/manifest.ts."
   },
   "project": {
@@ -63,8 +63,8 @@
       "owner_role": "Repository maintainers",
       "status": "present",
       "approx_token_budget": 7600,
-      "actual_lines": 378,
-      "sha256": "c6532e3819ad46680b2566a4ca72f6f049263ba5cb0399661e2bbb41b4ce43b8",
+      "actual_lines": 380,
+      "sha256": "b35d9dcc24da364307864372a9e78bed8bea4ea3ca3cacd3a8ff805e8abe8fde",
       "actual_owner": "Repository maintainers"
     },
     {
@@ -122,7 +122,7 @@
       "notes": "Advisory budget — currently exceeds the contract target; tighten in a follow-up.",
       "approx_token_budget": 34600,
       "actual_lines": 1729,
-      "sha256": "a303c5cd0aa0a161427bc063b0b461d54b03daa4c09bfe3cc292d8e75d9d6cb8"
+      "sha256": "10ab5f943059715cd5b59aae545face01cb9e90c6671266d92077784041d269c"
     },
     {
       "path": "docs/MCP.md",
@@ -135,8 +135,8 @@
       "status": "present",
       "notes": "Advisory budget — tighten in a follow-up.",
       "approx_token_budget": 30000,
-      "actual_lines": 1424,
-      "sha256": "3f0d12019dd91471387f905705bb518bfca913e98ca60283dec9b68db2e0c755"
+      "actual_lines": 1426,
+      "sha256": "83e9f7458a283bc358d10d7acea31ecfee76d4fbc0475f4283fded352c075c49"
     },
     {
       "path": "docs/CLI.md",

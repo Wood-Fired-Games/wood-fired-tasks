@@ -1,4 +1,5 @@
 import type Database from '../db/driver.js';
+import { getMutationReceiptStore, type MutationReceiptStore } from '../db/mutation-receipts.js';
 import type {
   Task,
   CreateTaskDTO,
@@ -561,6 +562,10 @@ export class TaskRepository implements ITaskRepository {
     return this.db.inTransaction;
   }
 
+  get mutationReceipts(): MutationReceiptStore {
+    return getMutationReceiptStore(this.db);
+  }
+
   findHierarchyNode(id: number): TaskHierarchyNode | null {
     return (
       mapRow<TaskHierarchyNode>(
@@ -577,14 +582,6 @@ export class TaskRepository implements ITaskRepository {
       ),
       parentId,
       limit,
-    );
-  }
-
-  hasChildOutsideProject(parentId: number, projectId: number): boolean {
-    return (
-      this.db
-        .prepare('SELECT 1 FROM tasks WHERE parent_task_id = ? AND project_id != ? LIMIT 1')
-        .get(parentId, projectId) !== undefined
     );
   }
 

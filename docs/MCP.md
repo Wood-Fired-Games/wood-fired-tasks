@@ -519,15 +519,17 @@ validation. Update validates against the stored project, retains an omitted
 parent, and clears an explicit `null`. Parents must exist in the same project
 and have an acyclic, terminating ancestor path (at most 100 parent links).
 Valid reparenting preserves children and validates the deepest retained descendant
-against the same 100-link limit, across all pages; validation visits at most 10,000
-tasks. Create also checks children attached to its allocated id before commit.
+against the same 100-link limit, across all pages; retained subtrees are limited to
+10,000 tasks. Create also checks children attached to its allocated id before commit.
 No project-move field is added and unknown-field handling is unchanged. Task and
 project deletion validate their complete cascades before writing, refusing invalid
 or oversized trees without automatic repair. Failed mutations publish no change;
 notifications wait for the managed outer commit and deletion carries captured
 payloads. Internal bulk callers use synchronous `TaskService.runInTransaction`;
-unsupported raw transaction nesting fails closed. Existing security attempt auditing
-is unchanged. See [REST task updates](API.md#put-apiv1tasksid) for the shared rules.
+unmanaged outer SQL/event scopes and async callbacks fail closed. Intermediate SQL
+savepoints inside a managed scope preserve commit-only delivery even when their
+rollback is caught by the outer caller. Existing security attempt auditing is
+unchanged. See [REST task updates](API.md#put-apiv1tasksid) for the shared rules.
 
 **Auto job-size recompute on minutes change (guaranteed-task-sizing, #991).**
 When an `update_task` changes `estimated_minutes` AND the task's persisted

@@ -274,6 +274,13 @@ describe('task hierarchy invariants (WFT 3034)', () => {
     },
   );
 
+  it('fails closed inside an unmanaged outer event buffer', () => {
+    expectAtomicRefusal(
+      () => eventBus.runInTransaction(() => create('Unsupported outer event buffer')),
+      'managed outer transaction',
+    );
+  });
+
   it('refuses asynchronous bulk callbacks before invoking them', () => {
     let invoked = false;
     expectAtomicRefusal(
@@ -334,6 +341,178 @@ describe('task hierarchy invariants (WFT 3034)', () => {
     expect(projects.findById(projectId)).not.toBeNull();
     expect(projects.findById(otherProjectId)).toBeNull();
   });
+
+  it.each(['transaction', 'SQL savepoint'] as const)(
+    'discards rolled-back intermediate %s changes while outer work commits',
+    (kind) => {
+      const fixture = createReparentFixture(service, projectId);
+      create('Other project task', undefined, otherProjectId);
+      const events = captureChanges();
+      const discardedWork = () => {
+        create('Discarded create');
+        service.updateTask(fixture.child.id, fixture.validPatch);
+        service.deleteTask(fixture.oldParent.id);
+        projectService.deleteProject(otherProjectId);
+        throw new Error('Intermediate rollback');
+      };
+      service.runInTransaction(() => {
+        create('Surviving before');
+        const survivingState = snapshot();
+        try {
+          if (kind === 'transaction') {
+            db.transaction(discardedWork)();
+          } else {
+            db.exec('SAVEPOINT unmanaged_intermediate');
+            try {
+              discardedWork();
+            } catch (error) {
+              db.exec('ROLLBACK TO unmanaged_intermediate');
+              db.exec('RELEASE unmanaged_intermediate');
+              throw error;
+            }
+          }
+        } catch (error) {
+          expect((error as Error).message).toBe('Intermediate rollback');
+        }
+        expect(snapshot()).toEqual(survivingState);
+        create('Surviving after');
+        expect(events).toEqual([]);
+      });
+      expect(events).toEqual([
+        expect.objectContaining({
+          eventType: 'task.created',
+          data: expect.objectContaining({ title: 'Surviving before' }),
+        }),
+        expect.objectContaining({
+          eventType: 'task.created',
+          data: expect.objectContaining({ title: 'Surviving after' }),
+        }),
+      ]);
+      expect(service.getTask(fixture.child.id).parent_task_id).toBe(fixture.oldParent.id);
+      expect(projects.findById(otherProjectId)).not.toBeNull();
+      expect(db.prepare('SELECT COUNT(*) AS count FROM temp.wft_mutation_receipts').get()).toEqual({
+        count: 0,
+      });
+    },
+  );
+
+  it('delivers committed intermediate savepoint changes exactly once after outer commit', () => {
+    const fixture = createReparentFixture(service, projectId);
+    const events = captureChanges();
+    service.runInTransaction(() => {
+      db.transaction(() => {
+        create('Committed intermediate create');
+        service.updateTask(fixture.child.id, fixture.validPatch);
+        service.deleteTask(fixture.oldParent.id);
+        projectService.deleteProject(otherProjectId);
+      })();
+      expect(events).toEqual([]);
+    });
+    expect(events).toEqual([
+      expect.objectContaining({ eventType: 'task.created' }),
+      expect.objectContaining({ eventType: 'task.updated' }),
+      expect.objectContaining({ eventType: 'task.deleted' }),
+      expect.objectContaining({ eventType: 'project.deleted' }),
+    ]);
+    expect(service.getTask(fixture.child.id).parent_task_id).toBe(fixture.destination.id);
+    expect(projects.findById(otherProjectId)).toBeNull();
+  });
+
+  it('preserves pending receipts when a subscriber starts another transaction', () => {
+    const titles: string[] = [];
+    unsubscribe.push(
+      eventBus.subscribe('task.created', (event) => {
+        titles.push(event.data.title);
+        if (event.data.title === 'Outer first') create('Subscriber create');
+      }),
+    );
+    service.runInTransaction(() => {
+      create('Outer first');
+      create('Outer second');
+    });
+    expect(titles).toEqual(['Outer first', 'Subscriber create', 'Outer second']);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM temp.wft_mutation_receipts').get()).toEqual({
+      count: 0,
+    });
+  });
+
+  it('does not report a false refusal if receipt cleanup fails after commit', () => {
+    const error = new Error('Injected receipt cleanup failure');
+    vi.spyOn(tasks.mutationReceipts, 'remove').mockImplementation(() => {
+      throw error;
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const events = captureChanges();
+    const task = create('Committed despite cleanup failure');
+    expect(service.getTask(task.id).title).toBe('Committed despite cleanup failure');
+    expect(events).toHaveLength(1);
+    expect(log).toHaveBeenCalledWith('Unable to clean mutation receipts:', error);
+  });
+
+  function seedWideTree(size: number) {
+    const root = create('Budget root');
+    const insert = db.prepare(
+      'INSERT INTO tasks (title, project_id, parent_task_id, created_by) VALUES (?, ?, ?, ?)',
+    );
+    db.transaction(() => {
+      for (let index = 1; index < size; index++)
+        insert.run('Budget child', projectId, root.id, 'fixture');
+    })();
+    return root;
+  }
+
+  it.each([
+    ['edit', 10_000],
+    ['edit', 10_001],
+    ['delete', 10_000],
+    ['delete', 10_001],
+  ] as const)(
+    'bounds %s at %i nodes and rejects the sentinel before further traversal',
+    (operation, size) => {
+      const root = seedWideTree(size);
+      const read = vi.spyOn(tasks, 'findHierarchyChildren');
+      const work = () =>
+        operation === 'edit'
+          ? service.updateTask(root.id, { title: 'Accepted budget edit' })
+          : service.deleteTask(root.id);
+      if (size === 10_001) {
+        expectAtomicRefusal(work);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(read).toHaveBeenCalledWith(root.id, 10_000);
+        expect(tasks.count()).toBe(size);
+      } else {
+        const events = captureChanges();
+        work();
+        expect(read).toHaveBeenCalledTimes(size);
+        expect(events).toHaveLength(1);
+        expect(tasks.count()).toBe(operation === 'edit' ? size : 0);
+      }
+    },
+  );
+
+  it.each([10_000, 10_001])(
+    'bounds project deletion at %i nodes before the cross-project join',
+    (size) => {
+      seedWideTree(size);
+      const join = vi.spyOn(projects, 'hasCrossProjectTaskChildren');
+      const read = vi.spyOn(projects, 'findTaskHierarchy');
+      if (size === 10_001) {
+        expectAtomicRefusal(() => projectService.deleteProject(projectId));
+        expect(join).not.toHaveBeenCalled();
+        expect(projects.findById(projectId)).not.toBeNull();
+        expect(tasks.count()).toBe(size);
+      } else {
+        const events = captureChanges();
+        projectService.deleteProject(projectId);
+        expect(join).toHaveBeenCalledTimes(1);
+        expect(projects.findById(projectId)).toBeNull();
+        expect(tasks.count()).toBe(0);
+        expect(events).toHaveLength(1);
+      }
+      expect(read).toHaveBeenCalledExactlyOnceWith(projectId, 10_001);
+      expect(projects.findById(otherProjectId)).not.toBeNull();
+    },
+  );
 
   it.each(['foreign-child', 'cycle', 'deep', 'wide'] as const)(
     'refuses project deletion for a %s hierarchy without affecting either project',

@@ -14,6 +14,7 @@ import type {
 } from '../types/task.js';
 import type { User, ApiToken, UserUpsertInput } from '../types/identity.js';
 import type { Fib, WsjfSource } from '../types/wsjf.js';
+import type { MutationReceiptStore } from '../db/mutation-receipts.js';
 
 /**
  * Bounded pagination options accepted by every list-style repository call.
@@ -40,6 +41,7 @@ export interface ProjectArchiveResult {
 export interface IMutationRepository {
   readonly transactionKey: object;
   readonly inTransaction: boolean;
+  readonly mutationReceipts: MutationReceiptStore;
   runInTransaction<T>(work: () => T): T;
 }
 
@@ -95,7 +97,6 @@ export interface TaskHierarchyNode {
 export interface ITaskRepository extends IMutationRepository {
   findHierarchyNode(id: number): TaskHierarchyNode | null;
   findHierarchyChildren(parentId: number, limit: number): TaskHierarchyNode[];
-  hasChildOutsideProject(parentId: number, projectId: number): boolean;
   create(dto: CreateTaskDTO, tags?: string[]): Task & { tags: string[] };
   findById(id: number): (Task & { tags: string[] }) | null;
   findAll(pagination?: PaginationOptions): Array<Task & { tags: string[] }>;

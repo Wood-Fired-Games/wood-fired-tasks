@@ -1,4 +1,5 @@
 import type Database from '../db/driver.js';
+import { getMutationReceiptStore, type MutationReceiptStore } from '../db/mutation-receipts.js';
 import { ModelPolicySchema } from '../schemas/model-policy.schema.js';
 import { StoredScmCharterSchema } from '../schemas/scm-charter.schema.js';
 import type {
@@ -298,6 +299,10 @@ export class ProjectRepository implements IProjectRepository {
 
   get inTransaction(): boolean {
     return this.db.inTransaction;
+  }
+
+  get mutationReceipts(): MutationReceiptStore {
+    return getMutationReceiptStore(this.db);
   }
 
   runInTransaction<T>(work: () => T): T {

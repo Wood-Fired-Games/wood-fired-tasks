@@ -13,10 +13,6 @@ export function validateTaskHierarchy(
   parentId: number | null,
   taskId?: number,
 ): void {
-  if (taskId !== undefined && tasks.hasChildOutsideProject(taskId, projectId)) {
-    throw new BusinessError('Retained children must be in the same project');
-  }
-
   const visited = new Set<number>();
   if (taskId !== undefined) visited.add(taskId);
   let nextId = parentId;

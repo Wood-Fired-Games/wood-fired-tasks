@@ -16,6 +16,12 @@ export interface SubscribeOptions {
   ignoreTransaction?: boolean;
 }
 
+interface BufferedEvent {
+  event: string;
+  payload: unknown;
+  commitChecks: Array<() => boolean>;
+}
+
 /**
  * Type-safe EventBus using native Node.js EventEmitter with TypeScript generics
  *
@@ -39,13 +45,17 @@ export class EventBus<Events extends Record<string, unknown>> {
   // OUTERMOST transaction flushes events to subscribers on commit; inner
   // (nested) transactions merge their buffer up to their parent so the whole
   // chain commits or rolls back atomically with the outer scope.
-  private bufferStack: Array<Array<{ event: string; payload: unknown }>> = [];
+  private bufferStack: BufferedEvent[][] = [];
   // Per-handler bypass flag tracked outside the EventEmitter so we can route
   // around the buffer for handlers that opted into immediate delivery.
   private bypassHandlers: WeakSet<(...args: unknown[]) => void> = new WeakSet();
 
   constructor() {
     this.emitter = new EventEmitter();
+  }
+
+  get inTransaction(): boolean {
+    return this.bufferStack.length > 0;
   }
 
   /**
@@ -79,6 +89,7 @@ export class EventBus<Events extends Record<string, unknown>> {
       activeBuffer.push({
         event: eventName,
         payload,
+        commitChecks: [],
       });
       return;
     }
@@ -98,8 +109,8 @@ export class EventBus<Events extends Record<string, unknown>> {
    *
    * @returns whatever `fn` returns
    */
-  runInTransaction<T>(fn: () => T): T {
-    const buffer: Array<{ event: string; payload: unknown }> = [];
+  runInTransaction<T>(fn: () => T, isCommitted?: () => boolean): T {
+    const buffer: BufferedEvent[] = [];
     this.bufferStack.push(buffer);
     let threw = false;
     try {
@@ -111,6 +122,11 @@ export class EventBus<Events extends Record<string, unknown>> {
       // Pop our buffer off the stack regardless of outcome.
       const popped = this.bufferStack.pop();
       if (!threw && popped) {
+        // A SQL savepoint may roll back after its service scope returned.
+        // Retain each nested receipt check until the true outer commit.
+        if (isCommitted) {
+          for (const entry of popped) entry.commitChecks.push(isCommitted);
+        }
         if (this.bufferStack.length > 0) {
           // Nested transaction committing — defer to the parent's buffer.
           // length > 0 guarded above, so the parent buffer is present.
@@ -126,6 +142,12 @@ export class EventBus<Events extends Record<string, unknown>> {
           // that bypasses the depth guard — exactly the bug the
           // workflow-engine.test.ts "cascade depth limit" case guards).
           for (const entry of popped) {
+            try {
+              if (!entry.commitChecks.every((check) => check())) continue;
+            } catch (error) {
+              console.error('Unable to verify committed event receipt:', error);
+              continue;
+            }
             for (const listener of this.emitter.listeners(entry.event)) {
               if (this.bypassHandlers.has(listener as (...args: unknown[]) => void)) {
                 continue;

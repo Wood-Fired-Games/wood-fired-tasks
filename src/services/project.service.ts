@@ -438,6 +438,9 @@ export class ProjectService {
     }
 
     const nodes = this.projectRepo.findTaskHierarchy(id, MAX_TASK_DELETE_NODES + 1);
+    if (nodes.length > MAX_TASK_DELETE_NODES) {
+      throw new BusinessError('Project deletion exceeds the traversal limit');
+    }
     if (this.projectRepo.hasCrossProjectTaskChildren(id)) {
       throw new BusinessError('Project deletion must not remove tasks from another project');
     }

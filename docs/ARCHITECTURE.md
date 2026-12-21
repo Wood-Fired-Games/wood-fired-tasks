@@ -86,6 +86,8 @@ REST API. Remote MCP (`src/mcp/remote/`) is the same pattern. Local MCP
 4. `eventBus` buffers changes until the managed outer commit, discarding them
    on rollback. Task/project deletion validates complete cascades first and
    publishes captured task/project payloads only after successful commit.
+   Connection-local TEMP receipts also discard events from intermediate SQL
+   savepoints rolled back later; no persisted schema or migration is added.
 5. If `status` changed, `TaskService.updateTask` also emits
    `task.status_changed` with `{ from, to, source }` in `metadata`. The
    `WorkflowEngine` may cascade further updates (see below).
