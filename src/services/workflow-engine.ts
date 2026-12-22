@@ -169,7 +169,7 @@ export class WorkflowEngine {
    */
   private runCascade(work: () => void, label?: string): boolean {
     try {
-      this.eventBus.runInTransaction(() => {
+      this.taskService.runInTransaction(() => {
         const cascadeTx = this.db.transaction(() => {
           work();
           // If any nested cascade operation set an error, throw to trigger rollback

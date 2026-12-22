@@ -14,6 +14,7 @@ import type {
 } from '../types/task.js';
 import type { User, ApiToken, UserUpsertInput } from '../types/identity.js';
 import type { Fib, WsjfSource } from '../types/wsjf.js';
+import type { MutationReceiptStore } from '../db/mutation-receipts.js';
 
 /**
  * Bounded pagination options accepted by every list-style repository call.
@@ -36,7 +37,17 @@ export interface ProjectArchiveResult {
   changed: boolean;
 }
 
-export interface IProjectRepository {
+/** Connection identity lets services reject unowned outer transactions. */
+export interface IMutationRepository {
+  readonly transactionKey: object;
+  readonly inTransaction: boolean;
+  readonly mutationReceipts: MutationReceiptStore;
+  runInTransaction<T>(work: () => T): T;
+}
+
+export interface IProjectRepository extends IMutationRepository {
+  findTaskHierarchy(projectId: number, limit: number): TaskHierarchyNode[];
+  hasCrossProjectTaskChildren(projectId: number): boolean;
   create(dto: CreateProjectDTO): Project;
   findById(id: number): Project | null;
   /**
@@ -76,7 +87,16 @@ export interface CompletionRangeFilters {
   assignee?: string;
 }
 
-export interface ITaskRepository {
+/** Minimal, unpaginated facts used to validate task hierarchy mutations. */
+export interface TaskHierarchyNode {
+  id: number;
+  project_id: number;
+  parent_task_id: number | null;
+}
+
+export interface ITaskRepository extends IMutationRepository {
+  findHierarchyNode(id: number): TaskHierarchyNode | null;
+  findHierarchyChildren(parentId: number, limit: number): TaskHierarchyNode[];
   create(dto: CreateTaskDTO, tags?: string[]): Task & { tags: string[] };
   findById(id: number): (Task & { tags: string[] }) | null;
   findAll(pagination?: PaginationOptions): Array<Task & { tags: string[] }>;
