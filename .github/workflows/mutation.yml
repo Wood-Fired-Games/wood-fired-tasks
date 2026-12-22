@@ -75,9 +75,9 @@ jobs:
         # than via a catch-all exclude. The partition test enforces both rules.
         shard:
           - id: 0
-            name: cli # CATCH-ALL; setup.ts split to shard 25 (256 min before split)
+            name: cli # CATCH-ALL; dedicated commands run in shards 25 and 26
             globs: 'src/cli/**/*.ts'
-            globsExclude: '!src/cli/commands/setup.ts'
+            globsExclude: '!src/cli/commands/setup.ts !src/cli/commands/docs.ts !src/cli/commands/list.ts !src/cli/commands/db-mint-token.ts !src/cli/commands/service.ts'
           - id: 1
             name: api-routes-auth # ~633 mutants, ~152 min
             globs: 'src/api/routes/auth/**/*.ts'
@@ -85,9 +85,9 @@ jobs:
             name: api-routes-resources # projects (tasks split to shard 18)
             globs: 'src/api/routes/projects/**/*.ts'
           - id: 3
-            name: api-routes-rest # CATCH-ALL: routes minus auth/projects/tasks/me
+            name: api-routes-rest # CATCH-ALL: routes minus auth/projects/tasks/me/audit
             globs: 'src/api/routes/**/*.ts'
-            globsExclude: '!src/api/routes/auth/**/*.ts !src/api/routes/projects/**/*.ts !src/api/routes/tasks/**/*.ts !src/api/routes/me/**/*.ts'
+            globsExclude: '!src/api/routes/auth/**/*.ts !src/api/routes/projects/**/*.ts !src/api/routes/tasks/**/*.ts !src/api/routes/me/**/*.ts !src/api/routes/audit/**/*.ts'
           - id: 4
             name: api-core # CATCH-ALL: plugins (minus auth, shard 17)+hooks+top-level
             globs: 'src/api/plugins/**/*.ts src/api/hooks/**/*.ts src/api/*.ts'
@@ -139,8 +139,8 @@ jobs:
             name: api-routes-tasks # split from api-routes-resources
             globs: 'src/api/routes/tasks/**/*.ts'
           - id: 19
-            name: api-routes-me # split from api-routes-rest
-            globs: 'src/api/routes/me/**/*.ts'
+            name: api-routes-me-audit # audit contributes 107 static mutants split from shard 3
+            globs: 'src/api/routes/me/**/*.ts src/api/routes/audit/**/*.ts'
           - id: 20
             name: services-graph-flow # split from services-rest
             globs: 'src/services/dependency-graph.service.ts src/services/device-flow-store.ts src/services/workflow-engine.ts src/services/project.service.ts src/services/model-policy.service.ts'
@@ -159,6 +159,9 @@ jobs:
           - id: 25
             name: cli-setup # split from cli: ~1070 mutants
             globs: 'src/cli/commands/setup.ts'
+          - id: 26
+            name: cli-static-commands # 134 of shard 0's 269 costly static mutants
+            globs: 'src/cli/commands/docs.ts src/cli/commands/list.ts src/cli/commands/db-mint-token.ts src/cli/commands/service.ts'
     name: shard-${{ matrix.shard.id }}-${{ matrix.shard.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -260,7 +263,7 @@ jobs:
           set -euo pipefail
           mkdir -p reports/mutation
           npx tsx scripts/aggregate-mutation-reports.ts \
-            --threshold 50 --expected-reports 26 \
+            --threshold 50 --expected-reports 27 \
             --output reports/mutation/aggregate.json \
             shard-reports/*/mutation.json | tee reports/mutation/aggregate-summary.txt
       - name: Append summary to GitHub job summary
